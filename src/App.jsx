@@ -314,6 +314,25 @@ export default function App() {
   }, [karyawanList, iuranList]);
 
   // Optimistic Instant CRUD Dispatchers (0ms response)
+  // Kirim aksi tulis ke server sambil menahan sync; jika gagal tampilkan error & ambil ulang data server
+  const reportWrite = async (promise, label) => {
+    pendingWritesRef.current += 1;
+    writeVersionRef.current += 1;
+    let res;
+    try {
+      res = await promise;
+    } catch (err) {
+      res = { success: false, message: err?.message };
+    } finally {
+      pendingWritesRef.current -= 1;
+    }
+    if (res && res.success === false && !res.authError) {
+      Swal.fire({ icon: 'error', title: `Gagal ${label}`, text: res.message || 'Perubahan tidak tersimpan di server.' });
+    }
+    setTimeout(syncServerData, 500);
+    return res;
+  };
+
   // ID dibuat sekali di client & dikirim ke server agar ID lokal == ID di Sheet (edit/hapus tidak salah sasaran)
   const withClientId = (payload) => (
     (payload.isEdit === 'true' || payload.isEdit === true || payload.id) ? payload : { ...payload, id: String(Date.now()) }
@@ -338,21 +357,21 @@ export default function App() {
     }
     setKaryawanList(nextList);
     refreshLocalDashboard({ karyawan: nextList });
-    api.saveKaryawan(payload);
+    reportWrite(api.saveKaryawan(payload), 'Menyimpan Karyawan');
   };
 
   const handleDeleteKaryawan = async (id) => {
     const nextList = karyawanList.filter(k => String(k.id) !== String(id));
     setKaryawanList(nextList);
     refreshLocalDashboard({ karyawan: nextList });
-    api.deleteKaryawan(id);
+    reportWrite(api.deleteKaryawan(id), 'Menghapus Karyawan');
   };
 
   const handleResetStatusKaryawan = async () => {
     const nextList = karyawanList.map(k => ({ ...k, status: 'Belum' }));
     setKaryawanList(nextList);
     refreshLocalDashboard({ karyawan: nextList });
-    api.resetStatusKaryawan();
+    reportWrite(api.resetStatusKaryawan(), 'Reset Status');
   };
 
   const handleSaveIuran = async (payload) => {
@@ -417,6 +436,9 @@ export default function App() {
     } finally {
       pendingWritesRef.current -= 1;
     }
+    if (res && res.success === false && !res.authError) {
+      Swal.fire({ icon: 'error', title: 'Gagal Menghapus Iuran', text: res.message || 'Transaksi tidak terhapus di server.' });
+    }
     setTimeout(syncServerData, 500);
     return res || { success: true };
   };
@@ -440,14 +462,14 @@ export default function App() {
     }
     setPengeluaranList(nextList);
     refreshLocalDashboard({ pengeluaran: nextList });
-    api.savePengeluaran(payload);
+    reportWrite(api.savePengeluaran(payload), 'Menyimpan Pengeluaran');
   };
 
   const handleDeletePengeluaran = async (id) => {
     const nextList = pengeluaranList.filter(p => String(p.id) !== String(id));
     setPengeluaranList(nextList);
     refreshLocalDashboard({ pengeluaran: nextList });
-    api.deletePengeluaran(id);
+    reportWrite(api.deletePengeluaran(id), 'Menghapus Pengeluaran');
   };
 
   const handleSaveUndian = async (rawPayload) => {
@@ -503,7 +525,7 @@ export default function App() {
       setKaryawanList(nextKaryawan);
       refreshLocalDashboard({ undian: nextUndian, karyawan: nextKaryawan });
     }
-    api.deleteUndian(id);
+    reportWrite(api.deleteUndian(id), 'Menghapus Undian');
   };
 
   const handleSaveUser = async (payload) => {

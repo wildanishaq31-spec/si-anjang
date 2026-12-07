@@ -210,6 +210,14 @@ function getSessionAuth() {
   }
 }
 
+// Respon kosong (timeout/koneksi putus) saat server dikonfigurasi = GAGAL, bukan sukses
+function onlineResult(onlineRes) {
+  if (onlineRes) return onlineRes;
+  const url = localStorage.getItem('anjangsana_gas_url') || GAS_URL;
+  if (url) return { success: false, networkError: true, message: 'Server tidak merespon (koneksi/timeout). Perubahan BELUM dipastikan tersimpan.' };
+  return { success: true };
+}
+
 // Generic Fetch to Google Apps Script with timeout
 async function fetchGAS(action, params = {}, method = 'GET', timeoutMs = 12000) {
   const currentUrl = localStorage.getItem('anjangsana_gas_url') || GAS_URL;
@@ -485,7 +493,7 @@ export const api = {
     setLocal('karyawan', list);
 
     const onlineRes = await fetchGAS('saveKaryawan', payload, 'POST', 25000);
-    return onlineRes || { success: true };
+    return onlineResult(onlineRes);
   },
 
   async deleteKaryawan(id) {
@@ -494,7 +502,7 @@ export const api = {
     setLocal('karyawan', list);
 
     const onlineRes = await fetchGAS('deleteKaryawan', { id }, 'POST', 10000);
-    return onlineRes || { success: true };
+    return onlineResult(onlineRes);
   },
 
   async resetStatusKaryawan() {
@@ -503,7 +511,7 @@ export const api = {
     setLocal('karyawan', list);
 
     const onlineRes = await fetchGAS('resetStatusKaryawan', {}, 'POST', 10000);
-    return onlineRes || { success: true };
+    return onlineResult(onlineRes);
   },
 
   // Iuran
@@ -563,7 +571,7 @@ export const api = {
     setLocal('iuran', list);
 
     const onlineRes = await fetchGAS('deleteIuran', { id }, 'POST', 10000);
-    return onlineRes || { success: true };
+    return onlineResult(onlineRes);
   },
 
   // Pengeluaran
@@ -594,7 +602,7 @@ export const api = {
     setLocal('pengeluaran', list);
 
     const onlineRes = await fetchGAS('savePengeluaran', payload, 'POST', 25000);
-    return onlineRes || { success: true };
+    return onlineResult(onlineRes);
   },
 
   async deletePengeluaran(id) {
@@ -603,7 +611,7 @@ export const api = {
     setLocal('pengeluaran', list);
 
     const onlineRes = await fetchGAS('deletePengeluaran', { id }, 'POST', 10000);
-    return onlineRes || { success: true };
+    return onlineResult(onlineRes);
   },
 
   // Undian
@@ -647,7 +655,7 @@ export const api = {
     if (!onlineRes && this.getGasUrl()) {
       return { success: false, networkError: true, message: 'Server tidak merespon. Hasil undian BELUM dipastikan tersimpan, tunggu sinkron lalu cek riwayat.' };
     }
-    return onlineRes || { success: true };
+    return onlineResult(onlineRes);
   },
 
   async deleteUndian(id) {
@@ -666,7 +674,7 @@ export const api = {
     }
 
     const onlineRes = await fetchGAS('deleteUndian', { id }, 'POST', 10000);
-    return onlineRes || { success: true };
+    return onlineResult(onlineRes);
   },
 
   // Users
@@ -727,7 +735,7 @@ export const api = {
     if (!onlineRes && this.getGasUrl()) {
       return { success: false, message: 'Server tidak merespon. User BELUM dipastikan terhapus.' };
     }
-    return onlineRes || { success: true };
+    return onlineResult(onlineRes);
   },
 
   // Settings
@@ -748,7 +756,7 @@ export const api = {
     setLocal('settings', settings);
 
     const onlineRes = await fetchGAS('saveSettingInfo', { infoText }, 'POST', 10000);
-    return onlineRes || { success: true };
+    return onlineResult(onlineRes);
   },
 
   async saveSettingWA(templateText) {
@@ -757,6 +765,6 @@ export const api = {
     setLocal('settings', settings);
 
     const onlineRes = await fetchGAS('saveSettingWA', { templateText }, 'POST', 10000);
-    return onlineRes || { success: true };
+    return onlineResult(onlineRes);
   }
 };

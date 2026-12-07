@@ -15,7 +15,8 @@ export default function Login({ onLoginSuccess, onLoginGuest, onNavigate }) {
       try {
         const parsed = JSON.parse(saved);
         if (parsed.u) setUsername(parsed.u);
-        if (parsed.p) setPassword(parsed.p);
+        // Versi lama menyimpan password teks asli: hapus dari perangkat
+        if (parsed.p) localStorage.setItem('anjangsana_creds', JSON.stringify({ u: parsed.u || '' }));
         setRememberMe(true);
       } catch (e) {}
     }
@@ -38,7 +39,8 @@ export default function Login({ onLoginSuccess, onLoginGuest, onNavigate }) {
       const res = await onLoginSuccess(username.trim(), password);
       if (res.success) {
         if (rememberMe) {
-          localStorage.setItem('anjangsana_creds', JSON.stringify({ u: username.trim(), p: password }));
+          // Hanya username yang diingat; password TIDAK pernah disimpan di perangkat
+          localStorage.setItem('anjangsana_creds', JSON.stringify({ u: username.trim() }));
         } else {
           localStorage.removeItem('anjangsana_creds');
         }
