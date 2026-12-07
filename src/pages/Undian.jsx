@@ -55,6 +55,20 @@ export default function Undian({ undianList, karyawanList, onSave, onDelete, loa
     return list.length > 0 ? list : [`${months[now.getMonth()]} ${curYear}`];
   }, [undianList]);
 
+  // Periode untuk kocok acak: bulan ini, atau bulan berikutnya yang belum punya tuan rumah
+  // (server menolak 1 periode punya 2 tuan rumah; dulu kocok selalu pakai bulan ini sehingga gagal jika sudah terisi)
+  const drawPeriode = useMemo(() => {
+    const months = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+    const used = new Set((undianList || []).map(u => String(u.periode || '').trim().toLowerCase().replace(/\s+/g, ' ')));
+    const now = new Date();
+    for (let i = 0; i < 24; i++) {
+      const d = new Date(now.getFullYear(), now.getMonth() + i, 1);
+      const p = `${months[d.getMonth()]} ${d.getFullYear()}`;
+      if (!used.has(p.toLowerCase())) return p;
+    }
+    return null;
+  }, [undianList]);
+
   const [manualPeriode, setManualPeriode] = useState(() => availablePeriods[0] || 'September 2026');
 
   // Update default period when availablePeriods updates
@@ -98,6 +112,11 @@ export default function Undian({ undianList, karyawanList, onSave, onDelete, loa
   };
 
   const startKocok = () => {
+    if (isRolling) return;
+    if (!drawPeriode) {
+      Swal.fire({ icon: 'info', title: 'Semua Periode Terisi', text: 'Tidak ada periode kosong dalam 24 bulan ke depan.' });
+      return;
+    }
     if (eligibleCandidates.length === 0) {
       Swal.fire({
         icon: 'info',
@@ -137,12 +156,11 @@ export default function Undian({ undianList, karyawanList, onSave, onDelete, loa
         // Prompt to confirm saving winner
         setTimeout(() => {
           const now = new Date();
-          const bln = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
-          const currentPeriode = `${bln[now.getMonth()]} ${now.getFullYear()}`;
+          const currentPeriode = drawPeriode;
 
           Swal.fire({
             title: '🎉 Selamat kepada Pemenang!',
-            html: `Tuan rumah selanjutnya:<br><b style="font-size: 1.3rem; color: #2563eb;">${escapeHtml(winner.nama)}</b><br><small class="text-muted">Jabatan: ${escapeHtml(winner.jabatan)}</small>`,
+            html: `Tuan rumah periode <b>${escapeHtml(currentPeriode)}</b>:<br><b style="font-size: 1.3rem; color: #2563eb;">${escapeHtml(winner.nama)}</b><br><small class="text-muted">Jabatan: ${escapeHtml(winner.jabatan)}</small>`,
             icon: 'success',
             showCancelButton: true,
             confirmButtonColor: '#2563eb',
@@ -274,9 +292,8 @@ export default function Undian({ undianList, karyawanList, onSave, onDelete, loa
 
           {/* Display Name Box */}
           <div className="relative mx-auto max-w-xl p-6 sm:p-8 rounded-2xl bg-white/5 border border-white/15 backdrop-blur-md shadow-inner flex items-center justify-center min-h-[120px]">
-            <span className={`text-2xl sm:text-4xl font-extrabold tracking-wider transition-all duration-75 text-center ${
-              isRolling ? 'text-amber-300 scale-105' : 'text-white'
-            }`}>
+            <span className={`text-2xl sm:text-4xl font-extrabold tracking-wider transition-all duration-75 text-center ${isRolling ? 'text-amber-300 scale-105' : 'text-white'
+              }`}>
               {displayName}
             </span>
           </div>

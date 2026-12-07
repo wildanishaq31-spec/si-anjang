@@ -76,6 +76,15 @@ export default function Karyawan({ karyawanList, onSave, onDelete, onResetAllSta
       return;
     }
 
+    // Nama kembar ditolak: cek duplikat iuran di server juga mencocokkan nama,
+    // sehingga pembayaran karyawan kedua dengan nama sama akan ikut tertolak
+    const norm = (v) => String(v || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    const kembar = (karyawanList || []).find(k => norm(k.nama) === norm(nama) && String(k.id) !== String(editId));
+    if (kembar) {
+      Swal.fire({ icon: 'warning', title: 'Nama Sudah Ada', text: `"${kembar.nama}" sudah terdaftar. Bedakan namanya (misal tambah gelar/inisial).` });
+      return;
+    }
+
     try {
       await onSave({
         isEdit: isEdit ? 'true' : 'false',
