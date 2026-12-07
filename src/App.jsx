@@ -88,6 +88,10 @@ export default function App() {
   // Penjaga race condition: sync latar belakang tidak boleh menimpa data saat ada simpan/hapus yang sedang berjalan
   const pendingWritesRef = useRef(0);
   const writeVersionRef = useRef(0);
+  // Cegah sync tumpang tindih (focus + visibilitychange + polling bisa jalan bersamaan;
+  // respon lama yang datang belakangan dulu bisa menimpa data baru)
+  const syncInFlightRef = useRef(false);
+  const syncRerunRef = useRef(false);
   const [pengeluaranList, setPengeluaranList] = useState(() => api.getLocal('pengeluaran', []));
   const [undianList, setUndianList] = useState(() => api.getLocal('undian', []));
   const [userList, setUserList] = useState(() => api.getLocal('users', SEED_USERS));
@@ -171,6 +175,11 @@ export default function App() {
 
   // Background SWR Data Synchronizer (Non-blocking)
   const syncServerData = useCallback(async () => {
+    if (syncInFlightRef.current) {
+      syncRerunRef.current = true;
+      return;
+    }
+    syncInFlightRef.current = true;
     setIsSyncing(true);
     const versionAtStart = writeVersionRef.current;
     try {
@@ -189,9 +198,16 @@ export default function App() {
     } catch (err) {
       console.warn('Silent sync error:', err);
     } finally {
+      syncInFlightRef.current = false;
       setIsSyncing(false);
+      if (syncRerunRef.current) {
+        syncRerunRef.current = false;
+        setTimeout(() => syncServerDataRef.current?.(), 0);
+      }
     }
   }, []);
+  const syncServerDataRef = useRef(null);
+  syncServerDataRef.current = syncServerData;
 
   // Initial silent background sync on app launch (warms up GAS and preloads users cache)
   useEffect(() => {
@@ -498,9 +514,13 @@ export default function App() {
   };
 
   const handleDeleteUser = async (username) => {
-    await api.deleteUser(username);
+    const res = await api.deleteUser(username);
     const updated = await api.getUsers();
     if (updated?.data) setUserList(updated.data);
+    if (res && res.success === false) {
+      Swal.fire({ icon: 'error', title: 'Gagal Menghapus User', text: res.message || 'User tidak terhapus.' });
+    }
+    return res;
   };
 
   const handleSaveInfo = async (infoText) => {

@@ -252,6 +252,20 @@ export default function Iuran({ iuranList, karyawanList, currentUser, onSave, on
       targetKaryawan = unpaidKaryawanList.find(k => normalize(k.nama) === normalize(searchKaryawan));
     }
 
+    // Wajib pilih dari daftar karyawan: nama ketik bebas dulu tersimpan dengan id acak
+    // (tidak terhitung lunas di Dashboard/Rekap & lolos sebagai data yatim)
+    if (!targetKaryawan) {
+      const paidMatch = (karyawanList || []).find(k => normalize(k.nama) === normalize(searchKaryawan));
+      Swal.fire({
+        icon: 'warning',
+        title: paidMatch ? 'Sudah Membayar' : 'Karyawan Tidak Ditemukan',
+        text: paidMatch
+          ? `${paidMatch.nama} sudah tercatat membayar iuran pada periode ${periode}!`
+          : 'Pilih nama dari daftar karyawan. Jika belum ada, minta Superadmin menambahkannya di menu Karyawan.'
+      });
+      return;
+    }
+
     if (!isEdit) {
       if (targetKaryawan && isKaryawanPaid(targetKaryawan)) {
         Swal.fire({

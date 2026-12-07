@@ -707,9 +707,12 @@ export const api = {
     }
     setLocal('users', users);
 
-    const onlineRes = await fetchGAS('saveUser', payload, 'POST', 10000);
+    const onlineRes = await fetchGAS('saveUser', payload, 'POST', 20000);
     if (onlineRes && !onlineRes.success) {
       return onlineRes;
+    }
+    if (!onlineRes && this.getGasUrl()) {
+      return { success: false, message: 'Server tidak merespon. Perubahan akun BELUM dipastikan tersimpan.' };
     }
     return { success: true };
   },
@@ -720,7 +723,10 @@ export const api = {
     users = users.filter(u => u.username !== username);
     setLocal('users', users);
 
-    const onlineRes = await fetchGAS('deleteUser', { username }, 'POST', 10000);
+    const onlineRes = await fetchGAS('deleteUser', { username }, 'POST', 20000);
+    if (!onlineRes && this.getGasUrl()) {
+      return { success: false, message: 'Server tidak merespon. User BELUM dipastikan terhapus.' };
+    }
     return onlineRes || { success: true };
   },
 

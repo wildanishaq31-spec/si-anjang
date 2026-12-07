@@ -17,6 +17,8 @@ import confetti from 'canvas-confetti';
 import Swal from 'sweetalert2';
 
 // Tanggal lokal (WIB) format yyyy-MM-dd. toISOString() memakai UTC sehingga jam 00:00-06:59 WIB tercatat hari/bulan sebelumnya.
+const escapeHtml = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
 const localDateStr = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
@@ -140,7 +142,7 @@ export default function Undian({ undianList, karyawanList, onSave, onDelete, loa
 
           Swal.fire({
             title: '🎉 Selamat kepada Pemenang!',
-            html: `Tuan rumah selanjutnya:<br><b style="font-size: 1.3rem; color: #2563eb;">${winner.nama}</b><br><small class="text-muted">Jabatan: ${winner.jabatan}</small>`,
+            html: `Tuan rumah selanjutnya:<br><b style="font-size: 1.3rem; color: #2563eb;">${escapeHtml(winner.nama)}</b><br><small class="text-muted">Jabatan: ${escapeHtml(winner.jabatan)}</small>`,
             icon: 'success',
             showCancelButton: true,
             confirmButtonColor: '#2563eb',
