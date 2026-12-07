@@ -32,14 +32,12 @@ export default function Iuran({ iuranList, karyawanList, currentUser, onSave, on
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Petugas terkunci otomatis sesuai akun login (@daru -> Daru Suprantoko, @fitri -> Fitria Ningrum, @admin -> Super Admin)
+  // Format sama dengan yang disimpan server: "Nama Lengkap (@username)"
   const getDefaultPetugas = useCallback(() => {
-    const un = (currentUser?.username || '').toLowerCase();
-    const fn = (currentUser?.fullname || '').toLowerCase();
-    if (un === 'daru' || fn.includes('daru')) return 'Daru Suprantoko';
-    if (un === 'fitri' || fn.includes('fitri')) return 'Fitria Ningrum';
-    if (un === 'admin' || fn.includes('super')) return 'Super Admin';
-    if (currentUser?.fullname) return currentUser.fullname;
-    return currentUser?.username || 'Bendahara';
+    const un = String(currentUser?.username || '').trim();
+    const name = String(currentUser?.fullname || '').trim() || un;
+    if (!un) return name || 'Tidak diketahui';
+    return `${name} (@${un})`;
   }, [currentUser]);
 
   const [petugasInput, setPetugasInput] = useState(() => getDefaultPetugas());
@@ -695,21 +693,18 @@ export default function Iuran({ iuranList, karyawanList, currentUser, onSave, on
                   const rawP = String(item.petugas || '').trim();
                   const pLower = rawP.toLowerCase();
 
-                  let badgeColor = 'bg-slate-100 text-slate-600 border-slate-200';
-                  let displayName = 'Bendahara';
+                  // Tampilkan apa adanya yang tersimpan (Nama (@username)); kosong = data lama tanpa pencatat
+                  let badgeColor = 'bg-slate-100 text-slate-500 border-slate-200';
+                  const displayName = rawP || 'Tidak tercatat';
 
                   if (pLower.includes('fitri')) {
                     badgeColor = 'bg-rose-50 text-rose-700 border-rose-200';
-                    displayName = 'Fitria Ningrum';
                   } else if (pLower.includes('daru')) {
                     badgeColor = 'bg-emerald-50 text-emerald-700 border-emerald-200';
-                    displayName = 'Daru Suprantoko';
-                  } else if (pLower === 'super admin' || pLower.includes('superadmin')) {
+                  } else if (pLower.includes('@admin') || pLower.includes('super admin') || pLower.includes('superadmin')) {
                     badgeColor = 'bg-purple-50 text-purple-700 border-purple-200';
-                    displayName = 'Super Admin';
-                  } else if (rawP && pLower !== 'admin') {
+                  } else if (rawP) {
                     badgeColor = 'bg-sky-50 text-sky-700 border-sky-200';
-                    displayName = rawP;
                   }
 
                   return (
