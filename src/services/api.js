@@ -199,10 +199,23 @@ export function calculateLocalDashboardStats(customData = {}) {
   };
 }
 
+// Sesi login aktif (username + token dari server) untuk otentikasi aksi tulis
+function getSessionAuth() {
+  try {
+    const raw = localStorage.getItem('anjangsana_session') || sessionStorage.getItem('anjangsana_session');
+    const s = raw ? JSON.parse(raw) : null;
+    return s && s.username && s.token ? { auth_username: s.username, auth_token: s.token } : {};
+  } catch (e) {
+    return {};
+  }
+}
+
 // Generic Fetch to Google Apps Script with timeout
 async function fetchGAS(action, params = {}, method = 'GET', timeoutMs = 12000) {
   const currentUrl = localStorage.getItem('anjangsana_gas_url') || GAS_URL;
   if (!currentUrl) return null;
+  // Dibaca sinkron di awal (sebelum await) agar logout tetap membawa token walau sesi lokal langsung dihapus
+  const authParams = action === 'login' ? {} : getSessionAuth();
 
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -211,10 +224,13 @@ async function fetchGAS(action, params = {}, method = 'GET', timeoutMs = 12000) 
     if (method === 'GET') {
       const url = new URL(currentUrl);
       url.searchParams.set('action', action);
+      // Cache-buster: cegah browser/proxy menyajikan data iuran lama dari cache
+      url.searchParams.set('_t', String(Date.now()));
       Object.keys(params).forEach(k => url.searchParams.set(k, params[k]));
 
       const resp = await fetch(url.toString(), {
         method: 'GET',
+        cache: 'no-store',
         signal: controller.signal,
         redirect: 'follow'
       });
@@ -225,12 +241,17 @@ async function fetchGAS(action, params = {}, method = 'GET', timeoutMs = 12000) 
       const resp = await fetch(currentUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify({ action, ...params }),
+        body: JSON.stringify({ action, ...params, ...authParams }),
         signal: controller.signal,
         redirect: 'follow'
       });
       clearTimeout(timer);
-      return await resp.json();
+      const json = await resp.json();
+      if (json && json.authError && action !== 'logout') {
+        // Sesi ditolak server -> beri tahu App untuk logout & minta login ulang
+        window.dispatchEvent(new CustomEvent('anjangsana:auth-expired', { detail: json.message }));
+      }
+      return json;
     }
   } catch (error) {
     clearTimeout(timer);
@@ -290,16 +311,14 @@ export const api = {
     const users = getLocal('users', SEED_USERS);
     const user = users.find(u => (u.username || '').toLowerCase() === trimmedUser.toLowerCase());
 
+    // Offline hanya boleh login jika hash password tersimpan di cache cocok.
+    // (Dulu password 'admin' / 'bendahara' / 'Demo2026!' bisa masuk ke akun APA PUN saat server lambat/timeout.)
+    if (currentUrl) {
+      return { success: false, message: 'Server tidak merespon. Periksa koneksi internet lalu coba lagi.' };
+    }
+    // Mode demo lokal (tanpa URL server sama sekali): password demo diizinkan, tidak ada data server yang bisa disentuh
     const demoHash = '3dfba9f94793741870bb788db9fbc2f98642a8b9816024fae1fa4662d511a3d9';
-    if (user && (
-      user.password === passHash ||
-      user.password === password ||
-      user.password === password.trim() ||
-      passHash === demoHash ||
-      password === 'Demo2026!' ||
-      password === 'admin' ||
-      password === 'bendahara'
-    )) {
+    if (user && ((user.password && user.password === passHash) || passHash === demoHash)) {
       const token = 'token-' + Math.random().toString(36).substring(2);
       return {
         success: true,
@@ -317,7 +336,7 @@ export const api = {
   },
 
   async logout(username) {
-    fetchGAS('logout', { username }, 'POST', 2000).catch(() => {});
+    fetchGAS('logout', { username }, 'POST', 10000).catch(() => {});
     return { success: true };
   },
 
@@ -465,7 +484,7 @@ export const api = {
     }
     setLocal('karyawan', list);
 
-    const onlineRes = await fetchGAS('saveKaryawan', payload, 'POST', 10000);
+    const onlineRes = await fetchGAS('saveKaryawan', payload, 'POST', 25000);
     return onlineRes || { success: true };
   },
 
@@ -497,9 +516,30 @@ export const api = {
   },
 
   async saveIuran(payload) {
-    const list = getLocal('iuran', []);
+    const isEdit = payload.isEdit === 'true' || payload.isEdit === true;
+    // ID dibuat SEKALI di client dan dikirim ke server, agar ID lokal == ID di Sheet
+    // (ID beda dulu menyebabkan edit/hapus gagal dan edit malah menambah baris baru)
+    const itemId = String(isEdit ? payload.dataId : (payload.id || Date.now()));
+    const sendPayload = { ...payload, id: isEdit ? undefined : itemId };
+
+    // Kirim ke server DULU; localStorage baru diubah setelah server menerima.
+    const hasServer = !!this.getGasUrl();
+    let onlineRes = null;
+    if (hasServer) {
+      // Timeout > waitLock server (20 dtk) agar request yang antre lock tidak dianggap gagal palsu
+      onlineRes = await fetchGAS('saveIuran', sendPayload, 'POST', 30000);
+      if (!onlineRes) {
+        return {
+          success: false,
+          networkError: true,
+          message: 'Server tidak merespon (koneksi/timeout). Data BELUM dipastikan tersimpan. Tunggu sinkron lalu cek tabel sebelum input ulang.'
+        };
+      }
+      if (onlineRes.success === false) return onlineRes;
+    }
+
     const newItem = {
-      id: payload.dataId || Date.now(),
+      id: String(onlineRes?.id || itemId),
       tanggal: payload.tanggal,
       id_karyawan: payload.id_karyawan,
       nama_karyawan: payload.nama_karyawan,
@@ -510,23 +550,11 @@ export const api = {
       kembalian: Number(payload.kembalian),
       petugas: payload.petugas || 'Admin'
     };
-
-    if (payload.isEdit === 'true' || payload.isEdit === true) {
-      const idx = list.findIndex(i => String(i.id) === String(payload.dataId));
-      if (idx !== -1) list[idx] = newItem;
-    } else {
-      list.push(newItem);
-    }
+    const list = getLocal('iuran', []).filter(i => String(i.id) !== newItem.id);
+    list.push(newItem);
     setLocal('iuran', list);
 
-    const onlineRes = await fetchGAS('saveIuran', payload, 'POST', 12000);
-    if (onlineRes && onlineRes.success === false) {
-      // Revert local storage jika server menolak (misal duplikat)
-      const revertedList = getLocal('iuran', []).filter(i => String(i.id) !== String(newItem.id));
-      setLocal('iuran', revertedList);
-      return onlineRes;
-    }
-    return onlineRes || { success: true };
+    return onlineRes || { success: true, id: newItem.id };
   },
 
   async deleteIuran(id) {
@@ -550,7 +578,7 @@ export const api = {
   async savePengeluaran(payload) {
     const list = getLocal('pengeluaran', []);
     const newItem = {
-      id: payload.dataId || Date.now(),
+      id: payload.dataId || payload.id || Date.now(),
       tanggal: payload.tanggal,
       keterangan: payload.keterangan,
       nominal: Number(payload.nominal),
@@ -565,7 +593,7 @@ export const api = {
     }
     setLocal('pengeluaran', list);
 
-    const onlineRes = await fetchGAS('savePengeluaran', payload, 'POST', 10000);
+    const onlineRes = await fetchGAS('savePengeluaran', payload, 'POST', 25000);
     return onlineRes || { success: true };
   },
 
@@ -590,7 +618,7 @@ export const api = {
   async saveUndian(payload) {
     const list = getLocal('undian', []);
     list.push({
-      id: Date.now(),
+      id: payload.id || Date.now(),
       tanggal: payload.tanggal,
       id_karyawan: payload.id_karyawan,
       nama_pemenang: payload.nama_pemenang,
@@ -605,7 +633,20 @@ export const api = {
       setLocal('karyawan', karyawan);
     }
 
-    const onlineRes = await fetchGAS('saveUndian', payload, 'POST', 10000);
+    const onlineRes = await fetchGAS('saveUndian', payload, 'POST', 30000);
+    if (onlineRes && onlineRes.success === false) {
+      // Ditolak server (periode sudah ada tuan rumah / sudah pernah menang) -> kembalikan cache
+      setLocal('undian', getLocal('undian', []).filter(u => String(u.id) !== String(payload.id)));
+      if (kIdx !== -1) {
+        const kar = getLocal('karyawan', SEED_KARYAWAN);
+        const j = kar.findIndex(k => String(k.id) === String(payload.id_karyawan));
+        if (j !== -1) { kar[j].status = 'Belum'; setLocal('karyawan', kar); }
+      }
+      return onlineRes;
+    }
+    if (!onlineRes && this.getGasUrl()) {
+      return { success: false, networkError: true, message: 'Server tidak merespon. Hasil undian BELUM dipastikan tersimpan, tunggu sinkron lalu cek riwayat.' };
+    }
     return onlineRes || { success: true };
   },
 

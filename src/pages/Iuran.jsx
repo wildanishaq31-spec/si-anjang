@@ -18,6 +18,10 @@ import {
 } from 'lucide-react';
 import Swal from 'sweetalert2';
 
+// Tanggal lokal (WIB) format yyyy-MM-dd. toISOString() memakai UTC sehingga jam 00:00-06:59 WIB tercatat hari/bulan sebelumnya.
+const localDateStr = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
 export default function Iuran({ iuranList, karyawanList, currentUser, onSave, onDelete, onSync, loading }) {
   const dropdownRef = useRef(null);
 
@@ -52,7 +56,7 @@ export default function Iuran({ iuranList, karyawanList, currentUser, onSave, on
 
   const [tanggal, setTanggal] = useState(() => {
     const d = new Date();
-    return d.toISOString().substring(0, 10);
+    return localDateStr(d);
   });
 
   const [periode, setPeriode] = useState(() => {
@@ -272,7 +276,7 @@ export default function Iuran({ iuranList, karyawanList, currentUser, onSave, on
     }
 
     const now = new Date();
-    const todayStr = now.toISOString().substring(0, 10);
+    const todayStr = localDateStr(now);
     const bln = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
     const currentPeriode = `${bln[now.getMonth()]} ${now.getFullYear()}`;
 
@@ -327,7 +331,7 @@ export default function Iuran({ iuranList, karyawanList, currentUser, onSave, on
     }
     setSearchKaryawan(item.nama_karyawan);
     setSelectedKaryawan({ id: item.id_karyawan, nama: item.nama_karyawan });
-    setTanggal(item.tanggal || new Date().toISOString().substring(0, 10));
+    setTanggal(item.tanggal || localDateStr());
     setPeriode(item.periode || '');
     setNominal(Number(item.nominal) || 0);
     setMetode(item.metode_pembayaran || 'Cash / Tunai');

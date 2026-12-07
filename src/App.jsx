@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import Navbar from './components/Navbar';
 import Sidebar from './components/Sidebar';
 import BottomNav from './components/BottomNav';
@@ -85,6 +85,9 @@ export default function App() {
   // Data states initialized IMMEDIATELY from Cache (0ms Instant Load)
   const [karyawanList, setKaryawanList] = useState(() => api.getLocal('karyawan', SEED_KARYAWAN));
   const [iuranList, setIuranList] = useState(() => api.getLocal('iuran', []));
+  // Penjaga race condition: sync latar belakang tidak boleh menimpa data saat ada simpan/hapus yang sedang berjalan
+  const pendingWritesRef = useRef(0);
+  const writeVersionRef = useRef(0);
   const [pengeluaranList, setPengeluaranList] = useState(() => api.getLocal('pengeluaran', []));
   const [undianList, setUndianList] = useState(() => api.getLocal('undian', []));
   const [userList, setUserList] = useState(() => api.getLocal('users', SEED_USERS));
@@ -113,6 +116,24 @@ export default function App() {
     localStorage.removeItem('anjangsana_session');
     sessionStorage.removeItem('anjangsana_session');
     setActivePage('dashboard');
+  }, [currentUser]);
+
+  // Server menolak token (sesi kadaluarsa / password diganti / login lama sebelum update keamanan)
+  useEffect(() => {
+    const onAuthExpired = (e) => {
+      if (!currentUser || currentUser.role === 'Tamu') return;
+      setCurrentUser(null);
+      localStorage.removeItem('anjangsana_session');
+      sessionStorage.removeItem('anjangsana_session');
+      setActivePage('dashboard');
+      Swal.fire({
+        icon: 'warning',
+        title: 'Sesi Berakhir',
+        text: ((e && e.detail) || 'Silakan login ulang.') + ' Data terakhir yang diinput tidak tersimpan, cek & input ulang setelah login.'
+      });
+    };
+    window.addEventListener('anjangsana:auth-expired', onAuthExpired);
+    return () => window.removeEventListener('anjangsana:auth-expired', onAuthExpired);
   }, [currentUser]);
 
   // Auto Logout Idle Timer (15 Menit)
@@ -151,8 +172,11 @@ export default function App() {
   // Background SWR Data Synchronizer (Non-blocking)
   const syncServerData = useCallback(async () => {
     setIsSyncing(true);
+    const versionAtStart = writeVersionRef.current;
     try {
       const res = await api.syncAllData();
+      // Ada tulis data selama sync berjalan -> hasil sync basi, buang (sync berikutnya akan dijadwalkan)
+      if (pendingWritesRef.current > 0 || writeVersionRef.current !== versionAtStart) return;
       if (res?.success && res.data) {
         if (res.data.karyawan) setKaryawanList(res.data.karyawan);
         if (res.data.iuran) setIuranList(res.data.iuran);
@@ -274,7 +298,13 @@ export default function App() {
   }, [karyawanList, iuranList]);
 
   // Optimistic Instant CRUD Dispatchers (0ms response)
-  const handleSaveKaryawan = async (payload) => {
+  // ID dibuat sekali di client & dikirim ke server agar ID lokal == ID di Sheet (edit/hapus tidak salah sasaran)
+  const withClientId = (payload) => (
+    (payload.isEdit === 'true' || payload.isEdit === true || payload.id) ? payload : { ...payload, id: String(Date.now()) }
+  );
+
+  const handleSaveKaryawan = async (rawPayload) => {
+    const payload = withClientId(rawPayload);
     let nextList = [...karyawanList];
     if (payload.isEdit === 'true' || payload.isEdit === true) {
       const idx = nextList.findIndex(k => String(k.id) === String(payload.dataId));
@@ -310,8 +340,11 @@ export default function App() {
   };
 
   const handleSaveIuran = async (payload) => {
+    const isEdit = payload.isEdit === 'true' || payload.isEdit === true;
+    const itemId = String(isEdit ? payload.dataId : Date.now());
+    const petugas = payload.petugas || currentUser?.fullname || currentUser?.username || 'Admin';
     const newItem = {
-      id: payload.dataId || Date.now(),
+      id: itemId,
       tanggal: payload.tanggal,
       id_karyawan: payload.id_karyawan,
       nama_karyawan: payload.nama_karyawan,
@@ -320,49 +353,62 @@ export default function App() {
       metode_pembayaran: payload.metode_pembayaran,
       uang_diterima: Number(payload.uang_diterima),
       kembalian: Number(payload.kembalian),
-      petugas: payload.petugas || currentUser?.fullname || currentUser?.username || 'Admin'
+      petugas
     };
 
-    let nextList = [...iuranList];
-    if (payload.isEdit === 'true' || payload.isEdit === true) {
-      const idx = nextList.findIndex(i => String(i.id) === String(payload.dataId));
-      if (idx !== -1) nextList[idx] = newItem;
-    } else {
-      nextList = [newItem, ...nextList];
-    }
+    const prevList = iuranList;
+    const nextList = isEdit
+      ? prevList.map(i => (String(i.id) === itemId ? newItem : i))
+      : [newItem, ...prevList];
     setIuranList(nextList);
     refreshLocalDashboard({ iuran: nextList });
 
-    // Kirim ke server Apps Script dengan validasi respon
-    const res = await api.saveIuran({
-      ...payload,
-      petugas: newItem.petugas
-    });
-
-    if (res && res.success === false) {
-      // Rollback tampilan lokal jika ditolak oleh server (misal input ganda)
-      setIuranList(iuranList);
-      refreshLocalDashboard({ iuran: iuranList });
-      syncServerData();
-      throw new Error(res.message || 'Transaksi ditolak oleh server.');
+    pendingWritesRef.current += 1;
+    writeVersionRef.current += 1;
+    let res;
+    try {
+      // ID yang sama dikirim ke server (idempoten: kirim ulang tidak membuat baris dobel)
+      res = await api.saveIuran({ ...payload, id: isEdit ? undefined : itemId, petugas });
+    } finally {
+      pendingWritesRef.current -= 1;
     }
 
-    // Refresh sinkronisasi agar ID otoritatif dan timestamp terupdate sempurna
+    if (!res || res.success === false) {
+      // Rollback tampilan lokal jika ditolak server (duplikat) atau koneksi gagal
+      setIuranList(cur => (isEdit
+        ? cur.map(i => (String(i.id) === itemId ? (prevList.find(p => String(p.id) === itemId) || i) : i))
+        : cur.filter(i => String(i.id) !== itemId)));
+      refreshLocalDashboard({ iuran: prevList });
+      syncServerData();
+      throw new Error(res?.message || 'Transaksi ditolak oleh server.');
+    }
+
+    // Refresh sinkronisasi agar data semua user (admin & bendahara) terupdate
+    setTimeout(syncServerData, 500);
+    return res;
+  };
+
+  const handleDeleteIuran = async (id) => {
+    const prevList = iuranList;
+    const nextList = prevList.filter(i => String(i.id) !== String(id));
+    setIuranList(nextList);
+    refreshLocalDashboard({ iuran: nextList });
+    pendingWritesRef.current += 1;
+    writeVersionRef.current += 1;
+    let res;
+    try {
+      res = await api.deleteIuran(id);
+    } finally {
+      pendingWritesRef.current -= 1;
+    }
     setTimeout(syncServerData, 500);
     return res || { success: true };
   };
 
-  const handleDeleteIuran = async (id) => {
-    const nextList = iuranList.filter(i => String(i.id) !== String(id));
-    setIuranList(nextList);
-    refreshLocalDashboard({ iuran: nextList });
-    api.deleteIuran(id);
-    return { success: true };
-  };
-
-  const handleSavePengeluaran = async (payload) => {
+  const handleSavePengeluaran = async (rawPayload) => {
+    const payload = withClientId(rawPayload);
     const newItem = {
-      id: payload.dataId || Date.now(),
+      id: payload.dataId || payload.id,
       tanggal: payload.tanggal,
       keterangan: payload.keterangan,
       nominal: Number(payload.nominal),
@@ -388,10 +434,13 @@ export default function App() {
     api.deletePengeluaran(id);
   };
 
-  const handleSaveUndian = async (payload) => {
+  const handleSaveUndian = async (rawPayload) => {
+    const payload = withClientId(rawPayload);
+    const prevUndian = undianList;
+    const prevKaryawan = karyawanList;
     const nextUndian = [
       {
-        id: Date.now(),
+        id: payload.id,
         tanggal: payload.tanggal,
         id_karyawan: payload.id_karyawan,
         nama_pemenang: payload.nama_pemenang,
@@ -406,7 +455,24 @@ export default function App() {
     );
     setKaryawanList(nextKaryawan);
     refreshLocalDashboard({ undian: nextUndian, karyawan: nextKaryawan });
-    api.saveUndian(payload);
+
+    pendingWritesRef.current += 1;
+    writeVersionRef.current += 1;
+    let res;
+    try {
+      res = await api.saveUndian(payload);
+    } finally {
+      pendingWritesRef.current -= 1;
+    }
+    if (!res || res.success === false) {
+      setUndianList(prevUndian);
+      setKaryawanList(prevKaryawan);
+      refreshLocalDashboard({ undian: prevUndian, karyawan: prevKaryawan });
+      syncServerData();
+      throw new Error(res?.message || 'Hasil undian ditolak server.');
+    }
+    setTimeout(syncServerData, 500);
+    return res;
   };
 
   const handleDeleteUndian = async (id) => {

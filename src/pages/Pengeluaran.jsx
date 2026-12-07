@@ -13,10 +13,14 @@ import {
 } from 'lucide-react';
 import Swal from 'sweetalert2';
 
+// Tanggal lokal (WIB) format yyyy-MM-dd. toISOString() memakai UTC sehingga jam 00:00-06:59 WIB tercatat hari/bulan sebelumnya.
+const localDateStr = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
 export default function Pengeluaran({ pengeluaranList, onSave, onDelete, loading }) {
   const [keterangan, setKeterangan] = useState('');
   const [nominal, setNominal] = useState('');
-  const [tanggal, setTanggal] = useState(() => new Date().toISOString().substring(0, 10));
+  const [tanggal, setTanggal] = useState(() => localDateStr());
   const [kategori, setKategori] = useState('Konsumsi');
   const [tableSearch, setTableSearch] = useState('');
   const [page, setPage] = useState(1);

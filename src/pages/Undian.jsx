@@ -16,6 +16,10 @@ import {
 import confetti from 'canvas-confetti';
 import Swal from 'sweetalert2';
 
+// Tanggal lokal (WIB) format yyyy-MM-dd. toISOString() memakai UTC sehingga jam 00:00-06:59 WIB tercatat hari/bulan sebelumnya.
+const localDateStr = (d = new Date()) =>
+  `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
 export default function Undian({ undianList, karyawanList, onSave, onDelete, loading }) {
   const [isRolling, setIsRolling] = useState(false);
   const [displayName, setDisplayName] = useState('? ? ? ? ?');
@@ -145,14 +149,20 @@ export default function Undian({ undianList, karyawanList, onSave, onDelete, loa
             cancelButtonText: 'Kocok Ulang'
           }).then(async (result) => {
             if (result.isConfirmed) {
-              await onSave({
-                isEdit: 'false',
-                dataId: '',
-                tanggal: now.toISOString().substring(0, 10),
-                id_karyawan: winner.id,
-                nama_pemenang: winner.nama,
-                periode: currentPeriode
-              });
+              try {
+                await onSave({
+                  isEdit: 'false',
+                  dataId: '',
+                  tanggal: localDateStr(now),
+                  id_karyawan: winner.id,
+                  nama_pemenang: winner.nama,
+                  periode: currentPeriode
+                });
+              } catch (err) {
+                Swal.fire({ icon: 'error', title: 'Gagal Menyimpan', text: err.message || 'Hasil undian tidak tersimpan.' });
+                setDisplayName('? ? ? ? ?');
+                return;
+              }
 
               Swal.fire({
                 icon: 'success',
@@ -183,7 +193,7 @@ export default function Undian({ undianList, karyawanList, onSave, onDelete, loa
       await onSave({
         isEdit: 'false',
         dataId: '',
-        tanggal: now.toISOString().substring(0, 10),
+        tanggal: localDateStr(now),
         id_karyawan: candidate.id,
         nama_pemenang: candidate.nama,
         periode: manualPeriode
