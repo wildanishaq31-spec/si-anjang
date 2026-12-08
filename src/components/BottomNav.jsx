@@ -90,13 +90,19 @@ export default function BottomNav({ activePage, onNavigate, onOpenSidebar, unpai
               >
                 {/* Inactive Icon (Hidden when active because floating bulb is shown) */}
                 <div
-                  className={`transition-all duration-200 ${
+                  className={`relative transition-all duration-200 ${
                     isActive ? 'opacity-0 -translate-y-4' : 'opacity-100 translate-y-0 text-slate-400 group-hover:text-slate-600'
                   }`}
                 >
                   <Icon className="w-5 h-5 stroke-[2]" />
                   {tab.badge && !isActive && (
-                    <span className="absolute top-0 right-1/4 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-white animate-ping"></span>
+                    // Angka belum bayar + lingkar berdenyut di belakangnya (angka tetap terbaca)
+                    <span className="absolute -top-2 -right-3 flex" aria-label={`${tab.badge} belum bayar`}>
+                      <span className="absolute inset-0 rounded-full bg-rose-400 opacity-75 animate-ping" aria-hidden="true"></span>
+                      <span className="relative min-w-[18px] h-[18px] px-1 inline-flex items-center justify-center rounded-full bg-rose-500 ring-2 ring-white text-[10px] font-bold leading-none text-white animate-pulse">
+                        {tab.badge > 99 ? '99+' : tab.badge}
+                      </span>
+                    </span>
                   )}
                 </div>
 
