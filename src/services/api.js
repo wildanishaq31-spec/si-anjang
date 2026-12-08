@@ -631,12 +631,16 @@ export const api = {
       tanggal: payload.tanggal,
       id_karyawan: payload.id_karyawan,
       nama_pemenang: payload.nama_pemenang,
-      periode: payload.periode
+      periode: payload.periode,
+      status: payload.status || 'Bersedia',
+      metode: payload.metode || 'Kocok'
     });
     setLocal('undian', list);
 
+    // Status karyawan jadi "Sudah" hanya jika Bersedia jadi tuan rumah
+    const isBersedia = (payload.status || 'Bersedia') === 'Bersedia';
     const karyawan = getLocal('karyawan', SEED_KARYAWAN);
-    const kIdx = karyawan.findIndex(k => String(k.id) === String(payload.id_karyawan));
+    const kIdx = isBersedia ? karyawan.findIndex(k => String(k.id) === String(payload.id_karyawan)) : -1;
     if (kIdx !== -1) {
       karyawan[kIdx].status = 'Sudah';
       setLocal('karyawan', karyawan);
@@ -665,7 +669,7 @@ export const api = {
     list = list.filter(u => String(u.id) !== String(id));
     setLocal('undian', list);
 
-    if (item && item.id_karyawan) {
+    if (item && item.id_karyawan && (!item.status || item.status === 'Bersedia')) {
       const karyawan = getLocal('karyawan', SEED_KARYAWAN);
       const kIdx = karyawan.findIndex(k => String(k.id) === String(item.id_karyawan));
       if (kIdx !== -1) {

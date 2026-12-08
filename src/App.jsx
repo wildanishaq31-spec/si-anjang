@@ -483,14 +483,19 @@ export default function App() {
         tanggal: payload.tanggal,
         id_karyawan: payload.id_karyawan,
         nama_pemenang: payload.nama_pemenang,
-        periode: payload.periode
+        periode: payload.periode,
+        status: payload.status || 'Bersedia',
+        metode: payload.metode || 'Kocok',
+        petugas: currentUser ? `${currentUser.fullname || currentUser.username} (@${currentUser.username})` : ''
       },
       ...undianList
     ];
     setUndianList(nextUndian);
 
+    // Tidak Bersedia: status karyawan tetap "Belum"
+    const isBersedia = (payload.status || 'Bersedia') === 'Bersedia';
     const nextKaryawan = karyawanList.map(k =>
-      String(k.id) === String(payload.id_karyawan) ? { ...k, status: 'Sudah' } : k
+      isBersedia && String(k.id) === String(payload.id_karyawan) ? { ...k, status: 'Sudah' } : k
     );
     setKaryawanList(nextKaryawan);
     refreshLocalDashboard({ undian: nextUndian, karyawan: nextKaryawan });
@@ -519,7 +524,7 @@ export default function App() {
     const nextUndian = undianList.filter(u => String(u.id) !== String(id));
     setUndianList(nextUndian);
 
-    if (item && item.id_karyawan) {
+    if (item && item.id_karyawan && (!item.status || item.status === 'Bersedia')) {
       const nextKaryawan = karyawanList.map(k =>
         String(k.id) === String(item.id_karyawan) ? { ...k, status: 'Belum' } : k
       );

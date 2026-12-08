@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import {
   Shuffle,
   Award,
@@ -11,13 +11,16 @@ import {
   X,
   CheckCircle2,
   Search,
-  Info
+  Info,
+  CalendarOff
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import Swal from 'sweetalert2';
 
 // Tanggal lokal (WIB) format yyyy-MM-dd. toISOString() memakai UTC sehingga jam 00:00-06:59 WIB tercatat hari/bulan sebelumnya.
 const escapeHtml = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+const BULAN = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
 
 const localDateStr = (d = new Date()) =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -33,55 +36,70 @@ export default function Undian({ undianList, karyawanList, onSave, onDelete, loa
   const [showDropdown, setShowDropdown] = useState(false);
   const [selectedCandidate, setSelectedCandidate] = useState(null);
   const [manualKaryawanId, setManualKaryawanId] = useState('');
+  const [savingManual, setSavingManual] = useState(false);
 
-  // Sisa bulan kosong yang belum terisi di daftar undian
-  const availablePeriods = useMemo(() => {
-    const months = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+  // Modal Bulan Libur
+  const [modalLibur, setModalLibur] = useState(false);
+  const [liburPeriode, setLiburPeriode] = useState('');
+  const [liburKeterangan, setLiburKeterangan] = useState('');
+  const [savingLibur, setSavingLibur] = useState(false);
+
+  // Data lama tanpa kolom status dianggap Bersedia
+  const isBersedia = (u) => !u.status || u.status === 'Bersedia';
+  const isLibur = (u) => u.status === 'Libur';
+  const normP = (v) => String(v || '').trim().toLowerCase().replace(/\s+/g, ' ');
+
+  // Bulan yang ditetapkan libur (tidak ada acara anjangsana)
+  const liburPeriods = useMemo(
+    () => new Set((undianList || []).filter(isLibur).map(u => normP(u.periode))),
+    [undianList]
+  );
+
+  // Periode acara = BULAN DEPAN (kocok/request bulan Desember -> tuan rumah anjangsana Januari tahun berikutnya).
+  // Jika bulan depan LIBUR, lompat ke bulan acara berikutnya yang tidak libur. Tidak bisa dipilih manual.
+  const periodeAcara = (() => {
     const now = new Date();
-    const curYear = now.getFullYear();
-    const usedPeriods = new Set((undianList || []).map(u => (u.periode || '').trim().toLowerCase()));
-
-    const list = [];
-    // Periksa tahun sekarang dan tahun depan
-    [curYear, curYear + 1].forEach(year => {
-      months.forEach((m) => {
-        const p = `${m} ${year}`;
-        if (!usedPeriods.has(p.toLowerCase())) {
-          list.push(p);
-        }
-      });
-    });
-
-    return list.length > 0 ? list : [`${months[now.getMonth()]} ${curYear}`];
-  }, [undianList]);
-
-  // Periode untuk kocok acak: bulan ini, atau bulan berikutnya yang belum punya tuan rumah
-  // (server menolak 1 periode punya 2 tuan rumah; dulu kocok selalu pakai bulan ini sehingga gagal jika sudah terisi)
-  const drawPeriode = useMemo(() => {
-    const months = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
-    const used = new Set((undianList || []).map(u => String(u.periode || '').trim().toLowerCase().replace(/\s+/g, ' ')));
-    const now = new Date();
-    for (let i = 0; i < 24; i++) {
+    for (let i = 1; i <= 24; i++) {
       const d = new Date(now.getFullYear(), now.getMonth() + i, 1);
-      const p = `${months[d.getMonth()]} ${d.getFullYear()}`;
-      if (!used.has(p.toLowerCase())) return p;
+      const p = `${BULAN[d.getMonth()]} ${d.getFullYear()}`;
+      if (!liburPeriods.has(normP(p))) return p;
     }
-    return null;
+    return '';
+  })();
+
+  // Pilihan bulan untuk ditetapkan libur: 12 bulan ke depan yang belum punya tuan rumah & belum libur
+  const liburOptions = useMemo(() => {
+    const now = new Date();
+    const terisi = new Set((undianList || []).filter(u => isBersedia(u) || isLibur(u)).map(u => normP(u.periode)));
+    const list = [];
+    for (let i = 1; i <= 12; i++) {
+      const d = new Date(now.getFullYear(), now.getMonth() + i, 1);
+      const p = `${BULAN[d.getMonth()]} ${d.getFullYear()}`;
+      if (!terisi.has(normP(p))) list.push(p);
+    }
+    return list;
   }, [undianList]);
-
-  const [manualPeriode, setManualPeriode] = useState(() => availablePeriods[0] || 'September 2026');
-
-  // Update default period when availablePeriods updates
-  useEffect(() => {
-    if (availablePeriods.length > 0 && !availablePeriods.includes(manualPeriode)) {
-      setManualPeriode(availablePeriods[0]);
-    }
-  }, [availablePeriods]);
+  const tuanRumahAcara = (undianList || []).find(u => isBersedia(u) && normP(u.periode) === normP(periodeAcara));
+  const drawPeriode = tuanRumahAcara ? null : periodeAcara;
+  const manualPeriode = periodeAcara;
 
   // Eligible candidates: HANYA YANG BERSTATUS 'BELUM'
   const eligibleCandidates = useMemo(() => {
     return (karyawanList || []).filter(k => k.status === 'Belum');
   }, [karyawanList]);
+
+  // Yang sudah menyatakan Tidak Bersedia untuk periode kocok saat ini tidak ikut dikocok lagi
+  const declinedIdsForDraw = useMemo(() => {
+    if (!drawPeriode) return new Set();
+    return new Set((undianList || [])
+      .filter(u => u.status === 'Tidak Bersedia' && normP(u.periode) === normP(drawPeriode))
+      .map(u => String(u.id_karyawan)));
+  }, [undianList, drawPeriode]);
+
+  const drawCandidates = useMemo(
+    () => eligibleCandidates.filter(k => !declinedIdsForDraw.has(String(k.id))),
+    [eligibleCandidates, declinedIdsForDraw]
+  );
 
   // Autocomplete matching untuk modal manual (HANYA YANG BELUM)
   const matchingManualCandidates = useMemo(() => {
@@ -98,8 +116,9 @@ export default function Undian({ undianList, karyawanList, onSave, onDelete, loa
     setSelectedCandidate(null);
     setManualKaryawanId('');
     setShowDropdown(false);
-    if (availablePeriods.length > 0) {
-      setManualPeriode(availablePeriods[0]);
+    if (tuanRumahAcara) {
+      Swal.fire({ icon: 'info', title: 'Periode Sudah Terisi', text: `Anjangsana ${periodeAcara} sudah punya tuan rumah: ${tuanRumahAcara.nama_pemenang}. Hapus dulu jika ingin mengganti.` });
+      return;
     }
     setModalManual(true);
   };
@@ -111,10 +130,11 @@ export default function Undian({ undianList, karyawanList, onSave, onDelete, loa
     setShowDropdown(false);
   };
 
-  const startKocok = () => {
+  // extraExcludeIds: nama yang baru saja menolak di sesi ini (state undianList belum tentu sudah terbarui)
+  const startKocok = (extraExcludeIds = []) => {
     if (isRolling) return;
     if (!drawPeriode) {
-      Swal.fire({ icon: 'info', title: 'Semua Periode Terisi', text: 'Tidak ada periode kosong dalam 24 bulan ke depan.' });
+      Swal.fire({ icon: 'info', title: 'Periode Sudah Terisi', text: `Anjangsana ${periodeAcara} sudah punya tuan rumah: ${tuanRumahAcara?.nama_pemenang || '-'}. Kocok berikutnya bisa dilakukan bulan depan.` });
       return;
     }
     if (eligibleCandidates.length === 0) {
@@ -126,97 +146,125 @@ export default function Undian({ undianList, karyawanList, onSave, onDelete, loa
       });
       return;
     }
+    const exclude = new Set(extraExcludeIds.map(String));
+    const pool = drawCandidates.filter(k => !exclude.has(String(k.id)));
+    if (pool.length === 0) {
+      Swal.fire({
+        icon: 'info',
+        title: 'Tidak Ada Kandidat Tersisa',
+        text: `Semua anggota yang belum giliran sudah menyatakan tidak bersedia untuk periode ${drawPeriode}. Gunakan "Request Tuan Rumah" atau hapus salah satu catatan Tidak Bersedia.`,
+        confirmButtonColor: '#2563eb'
+      });
+      return;
+    }
 
+    const periodeKocok = drawPeriode;
     setIsRolling(true);
     let counter = 0;
     const totalFlips = 35;
     const intervalTime = 60;
 
     const interval = setInterval(() => {
-      const randomIndex = Math.floor(Math.random() * eligibleCandidates.length);
-      setDisplayName(eligibleCandidates[randomIndex].nama);
+      const randomIndex = Math.floor(Math.random() * pool.length);
+      setDisplayName(pool[randomIndex].nama);
       counter++;
 
       if (counter >= totalFlips) {
         clearInterval(interval);
-        // Final winner
-        const winnerIndex = Math.floor(Math.random() * eligibleCandidates.length);
-        const winner = eligibleCandidates[winnerIndex];
+        const winner = pool[Math.floor(Math.random() * pool.length)];
         setDisplayName(winner.nama);
         setIsRolling(false);
         setSelectedWinner(winner);
 
-        // Confetti celebration
-        confetti({
-          particleCount: 120,
-          spread: 80,
-          origin: { y: 0.6 }
-        });
-
-        // Prompt to confirm saving winner
-        setTimeout(() => {
-          const now = new Date();
-          const currentPeriode = drawPeriode;
-
-          Swal.fire({
-            title: '🎉 Selamat kepada Pemenang!',
-            html: `Tuan rumah periode <b>${escapeHtml(currentPeriode)}</b>:<br><b style="font-size: 1.3rem; color: #2563eb;">${escapeHtml(winner.nama)}</b><br><small class="text-muted">Jabatan: ${escapeHtml(winner.jabatan)}</small>`,
-            icon: 'success',
-            showCancelButton: true,
-            confirmButtonColor: '#2563eb',
-            cancelButtonColor: '#64748b',
-            confirmButtonText: 'Tetapkan Sebagai Tuan Rumah',
-            cancelButtonText: 'Kocok Ulang'
-          }).then(async (result) => {
-            if (result.isConfirmed) {
-              try {
-                await onSave({
-                  isEdit: 'false',
-                  dataId: '',
-                  tanggal: localDateStr(now),
-                  id_karyawan: winner.id,
-                  nama_pemenang: winner.nama,
-                  periode: currentPeriode
-                });
-              } catch (err) {
-                Swal.fire({ icon: 'error', title: 'Gagal Menyimpan', text: err.message || 'Hasil undian tidak tersimpan.' });
-                setDisplayName('? ? ? ? ?');
-                return;
-              }
-
-              Swal.fire({
-                icon: 'success',
-                title: 'Tuan Rumah Berhasil Ditetapkan',
-                text: `${winner.nama} telah tercatat dan statusnya otomatis diperbarui.`,
-                timer: 1800,
-                showConfirmButton: false
-              });
-            } else {
-              setDisplayName('? ? ? ? ?');
-            }
-          });
-        }, 500);
+        setTimeout(() => askKesediaan(winner, periodeKocok, extraExcludeIds), 400);
       }
     }, intervalTime);
   };
 
-  const handleManualSubmit = async (e) => {
-    e.preventDefault();
-    const candidate = eligibleCandidates.find(k => String(k.id) === String(manualKaryawanId));
-    if (!candidate) {
-      Swal.fire({ icon: 'warning', title: 'Pilih Anggota', text: 'Silakan cari dan pilih anggota karyawan yang berstatus belum!' });
-      return;
-    }
+  // Setiap nama yang muncul WAJIB dicatat: Bersedia atau Tidak Bersedia
+  const askKesediaan = async (winner, periodeKocok, extraExcludeIds) => {
+    const result = await Swal.fire({
+      title: 'Nama Terpilih',
+      html: `Calon tuan rumah periode <b>${escapeHtml(periodeKocok)}</b>:<br><b style="font-size: 1.3rem; color: #2563eb;">${escapeHtml(winner.nama)}</b><br><small class="text-muted">Jabatan: ${escapeHtml(winner.jabatan)}</small><br><br>Apakah yang bersangkutan <b>bersedia</b> menjadi tuan rumah?`,
+      icon: 'question',
+      showDenyButton: true,
+      confirmButtonColor: '#16a34a',
+      denyButtonColor: '#e11d48',
+      confirmButtonText: 'Bersedia — Tetapkan',
+      denyButtonText: 'Tidak Bersedia — Kocok Ulang',
+      allowOutsideClick: false,
+      allowEscapeKey: false
+    });
 
+    const bersedia = result.isConfirmed;
     try {
-      const now = new Date();
       await onSave({
         isEdit: 'false',
         dataId: '',
-        tanggal: localDateStr(now),
+        tanggal: localDateStr(new Date()),
+        id_karyawan: winner.id,
+        nama_pemenang: winner.nama,
+        periode: periodeKocok,
+        status: bersedia ? 'Bersedia' : 'Tidak Bersedia',
+        metode: 'Kocok'
+      });
+    } catch (err) {
+      Swal.fire({ icon: 'error', title: 'Gagal Menyimpan', text: err.message || 'Hasil undian tidak tersimpan.' });
+      setDisplayName('? ? ? ? ?');
+      return;
+    }
+
+    if (bersedia) {
+      confetti({ particleCount: 120, spread: 80, origin: { y: 0.6 } });
+      Swal.fire({
+        icon: 'success',
+        title: 'Tuan Rumah Berhasil Ditetapkan',
+        text: `${winner.nama} bersedia menjadi tuan rumah periode ${periodeKocok}.`,
+        timer: 2000,
+        showConfirmButton: false
+      });
+      return;
+    }
+
+    setDisplayName('? ? ? ? ?');
+    const lanjut = await Swal.fire({
+      icon: 'info',
+      title: 'Dicatat: Tidak Bersedia',
+      text: `${winner.nama} tercatat tidak bersedia untuk periode ${periodeKocok}. Kocok ulang sekarang?`,
+      showCancelButton: true,
+      confirmButtonColor: '#f59e0b',
+      confirmButtonText: 'Kocok Ulang',
+      cancelButtonText: 'Nanti'
+    });
+    if (lanjut.isConfirmed) startKocok([...extraExcludeIds, winner.id]);
+  };
+
+  const handleManualSubmit = async (e) => {
+    e.preventDefault();
+    if (savingManual) return;
+    // Nama boleh dipilih dari dropdown ATAU diketik persis sama dengan nama karyawan berstatus Belum
+    const candidate = eligibleCandidates.find(k => String(k.id) === String(manualKaryawanId)) ||
+      eligibleCandidates.find(k => normP(k.nama) === normP(searchKaryawan));
+    if (!candidate) {
+      Swal.fire({ icon: 'warning', title: 'Pilih Anggota', text: 'Pilih nama dari daftar. Hanya karyawan berstatus "Belum" yang bisa request tuan rumah.' });
+      return;
+    }
+    if (tuanRumahAcara) {
+      Swal.fire({ icon: 'info', title: 'Periode Sudah Terisi', text: `Anjangsana ${periodeAcara} sudah punya tuan rumah: ${tuanRumahAcara.nama_pemenang}.` });
+      return;
+    }
+
+    setSavingManual(true);
+    try {
+      await onSave({
+        isEdit: 'false',
+        dataId: '',
+        tanggal: localDateStr(new Date()),
         id_karyawan: candidate.id,
         nama_pemenang: candidate.nama,
-        periode: manualPeriode
+        periode: manualPeriode,
+        status: 'Bersedia',
+        metode: 'Request'
       });
 
       setModalManual(false);
@@ -226,39 +274,94 @@ export default function Undian({ undianList, karyawanList, onSave, onDelete, loa
 
       Swal.fire({
         icon: 'success',
-        title: 'Tuan Rumah Ditetapkan',
-        text: `${candidate.nama} telah dicatat sebagai tuan rumah periode ${manualPeriode}.`,
-        timer: 1500,
+        title: 'Request Tuan Rumah Tercatat',
+        text: `${candidate.nama} tercatat sebagai tuan rumah (request) periode ${manualPeriode}.`,
+        timer: 1800,
         showConfirmButton: false
       });
     } catch (err) {
       Swal.fire({ icon: 'error', title: 'Gagal Menyimpan', text: err.message });
+    } finally {
+      setSavingManual(false);
+    }
+  };
+
+  const openLiburModal = () => {
+    if (liburOptions.length === 0) {
+      Swal.fire({ icon: 'info', title: 'Tidak Ada Bulan Kosong', text: '12 bulan ke depan sudah terisi tuan rumah atau libur.' });
+      return;
+    }
+    setLiburPeriode(liburOptions[0]);
+    setLiburKeterangan('');
+    setModalLibur(true);
+  };
+
+  const handleLiburSubmit = async (e) => {
+    e.preventDefault();
+    if (savingLibur) return;
+    if (!liburPeriode) return;
+    const ket = liburKeterangan.trim() || 'Libur';
+    setSavingLibur(true);
+    try {
+      await onSave({
+        isEdit: 'false',
+        dataId: '',
+        tanggal: localDateStr(new Date()),
+        id_karyawan: '',
+        nama_pemenang: ket,
+        periode: liburPeriode,
+        status: 'Libur',
+        metode: 'Libur'
+      });
+      setModalLibur(false);
+      Swal.fire({
+        icon: 'success',
+        title: 'Bulan Libur Ditetapkan',
+        text: `${liburPeriode} ditetapkan libur (${ket}). Kocok & request otomatis melompat ke bulan berikutnya.`,
+        timer: 2200,
+        showConfirmButton: false
+      });
+    } catch (err) {
+      Swal.fire({ icon: 'error', title: 'Gagal Menyimpan', text: err.message });
+    } finally {
+      setSavingLibur(false);
     }
   };
 
   const handleDelete = (item) => {
+    const bersedia = isBersedia(item);
+    const libur = isLibur(item);
     Swal.fire({
-      title: 'Hapus Tuan Rumah?',
-      text: `Batalkan ${item.nama_pemenang} sebagai tuan rumah? Status karyawan ini akan otomatis dikembalikan menjadi "Belum".`,
+      title: libur ? 'Batalkan Bulan Libur?' : (bersedia ? 'Hapus Tuan Rumah?' : 'Hapus Catatan Tidak Bersedia?'),
+      text: libur
+        ? `${item.periode} tidak lagi libur dan bisa diisi tuan rumah.`
+        : bersedia
+        ? `Batalkan ${item.nama_pemenang} sebagai tuan rumah ${item.periode}? Status karyawan ini akan otomatis dikembalikan menjadi "Belum".`
+        : `Hapus catatan ${item.nama_pemenang} tidak bersedia (${item.periode})? Status karyawan tidak berubah.`,
       icon: 'warning',
       showCancelButton: true,
       confirmButtonColor: '#ef4444',
       cancelButtonColor: '#64748b',
-      confirmButtonText: 'Ya, Batalkan & Rollback',
+      confirmButtonText: 'Ya, Hapus',
       cancelButtonText: 'Batal'
     }).then(res => {
       if (res.isConfirmed) {
         onDelete(item.id);
-        Swal.fire({
-          icon: 'success',
-          title: 'Dibatalkan',
-          text: 'Data telah dihapus dan status anggota kembali menjadi "Belum".',
-          timer: 1500,
-          showConfirmButton: false
-        });
+        Swal.fire({ icon: 'success', title: 'Dihapus', timer: 1300, showConfirmButton: false });
       }
     });
   };
+
+  // Nomor urut hanya untuk tuan rumah (Bersedia), dari yang terlama
+  const nomorUrutMap = useMemo(() => {
+    const m = {};
+    const bersediaList = (undianList || []).filter(isBersedia);
+    bersediaList.forEach((u, idx) => { m[String(u.id)] = bersediaList.length - idx; });
+    return m;
+  }, [undianList]);
+  const totalBersedia = Object.keys(nomorUrutMap).length;
+  const totalTolak = (undianList || []).filter(u => u.status === 'Tidak Bersedia').length;
+  const totalLibur = (undianList || []).filter(isLibur).length;
 
   return (
     <div className="space-y-6 animate-in fade-in duration-200">
@@ -286,7 +389,8 @@ export default function Undian({ undianList, karyawanList, onSave, onDelete, loa
             </h3>
             <p className="text-xs sm:text-sm text-slate-400 mt-1 font-medium">
               Kocok untuk memilih salah satu dari{' '}
-              <span className="text-amber-400 font-bold">{eligibleCandidates.length} anggota</span> yang belum giliran.
+              <span className="text-amber-400 font-bold">{drawCandidates.length} anggota</span> yang belum giliran
+              {drawPeriode && <> untuk periode <span className="text-amber-400 font-bold">{drawPeriode}</span></>}.
             </p>
           </div>
 
@@ -301,7 +405,7 @@ export default function Undian({ undianList, karyawanList, onSave, onDelete, loa
           {/* Action Buttons */}
           <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
             <button
-              onClick={startKocok}
+              onClick={() => startKocok()}
               disabled={isRolling || eligibleCandidates.length === 0}
               className="px-6 py-3.5 bg-gradient-to-r from-amber-400 to-amber-500 hover:from-amber-300 hover:to-amber-400 text-slate-950 font-extrabold text-sm rounded-xl shadow-lg shadow-amber-500/20 hover:shadow-amber-500/30 hover:-translate-y-0.5 active:translate-y-0 transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
             >
@@ -316,6 +420,14 @@ export default function Undian({ undianList, karyawanList, onSave, onDelete, loa
               <PlusCircle className="w-4 h-4 text-blue-300" />
               <span>Request Tuan Rumah</span>
             </button>
+
+            <button
+              onClick={openLiburModal}
+              className="px-5 py-3.5 bg-white/10 hover:bg-white/20 text-white font-bold text-sm rounded-xl border border-white/15 backdrop-blur-xs transition-all flex items-center gap-2 cursor-pointer"
+            >
+              <CalendarOff className="w-4 h-4 text-slate-300" />
+              <span>Atur Bulan Libur</span>
+            </button>
           </div>
         </div>
       </div>
@@ -329,13 +441,23 @@ export default function Undian({ undianList, karyawanList, onSave, onDelete, loa
             </div>
             <div>
               <h3 className="font-bold text-base text-slate-900">Daftar Urutan Anjangsana</h3>
-              <p className="text-xs text-slate-400 font-medium">Riwayat pemenang dan tuan rumah terpilih</p>
+              <p className="text-xs text-slate-400 font-medium">Semua nama yang muncul saat kocok & request: bersedia maupun tidak bersedia</p>
             </div>
           </div>
 
-          <span className="text-xs font-bold text-slate-500 bg-slate-100 px-3 py-1 rounded-full">
-            Total {undianList?.length || 0} Pertemuan
-          </span>
+          <div className="flex flex-wrap items-center justify-end gap-1.5">
+            <span className="text-xs font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-3 py-1 rounded-full">
+              {totalBersedia} Tuan Rumah
+            </span>
+            <span className="text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 px-3 py-1 rounded-full">
+              {totalTolak} Tidak Bersedia
+            </span>
+            {totalLibur > 0 && (
+              <span className="text-xs font-bold text-slate-600 bg-slate-100 border border-slate-200 px-3 py-1 rounded-full">
+                {totalLibur} Libur
+              </span>
+            )}
+          </div>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -344,22 +466,80 @@ export default function Undian({ undianList, karyawanList, onSave, onDelete, loa
               Belum ada data undian yang tersimpan. Silakan klik "Kocok Sekarang" di atas!
             </div>
           ) : (
-            (undianList || []).map((item, idx) => {
-              const nomorUrut = (undianList.length - idx);
+            (undianList || []).map((item) => {
+              if (isLibur(item)) {
+                return (
+                  <div
+                    key={item.id}
+                    className="rounded-2xl p-4 border border-dashed border-slate-300 bg-slate-50 flex items-center justify-between"
+                  >
+                    <div className="flex items-center gap-3.5">
+                      <div className="w-10 h-10 rounded-xl bg-slate-300 text-white flex items-center justify-center">
+                        <CalendarOff className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <h4 className="text-sm font-bold text-slate-600">
+                          LIBUR — {item.periode}
+                        </h4>
+                        <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                          <span className="text-[10px] font-bold px-2 py-0.5 rounded-full border bg-slate-100 text-slate-600 border-slate-300">
+                            Tidak ada anjangsana
+                          </span>
+                          <span className="text-[11px] font-semibold text-slate-500">{item.nama_pemenang}</span>
+                          {item.petugas && (
+                            <span className="text-[10px] font-medium text-slate-400">oleh {item.petugas}</span>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => handleDelete(item)}
+                      className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                      title="Batalkan libur"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+                );
+              }
+              const bersedia = isBersedia(item);
+              const nomorUrut = nomorUrutMap[String(item.id)];
+              const metode = item.metode || '';
 
               return (
                 <div
                   key={item.id}
-                  className="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-xs flex items-center justify-between hover:shadow-md transition-all group"
+                  className={`rounded-2xl p-4 border shadow-xs flex items-center justify-between hover:shadow-md transition-all group ${
+                    bersedia ? 'bg-white border-slate-200/80' : 'bg-rose-50/40 border-rose-200/70'
+                  }`}
                 >
                   <div className="flex items-center gap-3.5">
-                    <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-blue-600 to-indigo-600 text-white font-extrabold text-sm flex items-center justify-center shadow-sm">
-                      #{nomorUrut}
+                    <div className={`w-10 h-10 rounded-xl text-white font-extrabold text-sm flex items-center justify-center shadow-sm ${
+                      bersedia ? 'bg-gradient-to-tr from-blue-600 to-indigo-600' : 'bg-rose-400'
+                    }`}>
+                      {bersedia ? `#${nomorUrut}` : <X className="w-5 h-5" />}
                     </div>
                     <div>
-                      <h4 className="text-sm font-bold text-slate-900 group-hover:text-blue-600 transition-colors">
+                      <h4 className={`text-sm font-bold transition-colors ${bersedia ? 'text-slate-900 group-hover:text-blue-600' : 'text-slate-500 line-through decoration-rose-300'}`}>
                         {item.nama_pemenang}
                       </h4>
+                      <div className="flex flex-wrap items-center gap-1.5 mt-1">
+                        <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                          bersedia ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200'
+                        }`}>
+                          {bersedia ? 'Bersedia' : 'Tidak Bersedia'}
+                        </span>
+                        {metode && (
+                          <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                            metode === 'Request' ? 'bg-sky-50 text-sky-700 border-sky-200' : 'bg-amber-50 text-amber-700 border-amber-200'
+                          }`}>
+                            {metode === 'Request' ? 'Request' : 'Hasil Kocok'}
+                          </span>
+                        )}
+                        {item.petugas && (
+                          <span className="text-[10px] font-medium text-slate-400">oleh {item.petugas}</span>
+                        )}
+                      </div>
                       <div className="flex items-center gap-3 text-xs text-slate-400 font-medium mt-0.5">
                         <span className="flex items-center gap-1">
                           <Calendar className="w-3.5 h-3.5 text-slate-400" />
@@ -374,7 +554,7 @@ export default function Undian({ undianList, karyawanList, onSave, onDelete, loa
                   <button
                     onClick={() => handleDelete(item)}
                     className="p-2 rounded-xl text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
-                    title="Batalkan & Rollback"
+                    title="Hapus catatan"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -449,23 +629,15 @@ export default function Undian({ undianList, karyawanList, onSave, onDelete, loa
               {/* Pilih Periode Tuan Rumah */}
               <div>
                 <label className="block text-xs font-bold text-slate-700 tracking-tight mb-1.5">
-                  Pilih Periode Tuan Rumah
+                  Periode Anjangsana
                 </label>
-                <select
-                  value={manualPeriode}
-                  onChange={(e) => setManualPeriode(e.target.value)}
-                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-blue-600 focus:bg-white focus:outline-none focus:border-blue-600 cursor-pointer"
-                >
-                  {availablePeriods.map(p => (
-                    <option key={p} value={p} className="text-slate-800 font-semibold">
-                      {p}
-                    </option>
-                  ))}
-                </select>
+                <div className="w-full px-3.5 py-2.5 bg-slate-100 border border-slate-200 rounded-xl text-sm font-bold text-blue-600">
+                  {manualPeriode}
+                </div>
 
                 <div className="flex items-center gap-1.5 text-xs text-slate-500 mt-1.5 font-medium">
                   <Info className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                  <span>Otomatis menampilkan daftar sisa bulan kosong yang belum terisi.</span>
+                  <span>Otomatis bulan depan (bulan pelaksanaan anjangsana).</span>
                 </div>
               </div>
 
@@ -488,9 +660,86 @@ export default function Undian({ undianList, karyawanList, onSave, onDelete, loa
                 </button>
                 <button
                   type="submit"
-                  className="w-1/2 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-md shadow-blue-600/20 cursor-pointer transition-all"
+                  disabled={savingManual}
+                  className="w-1/2 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold shadow-md shadow-blue-600/20 cursor-pointer transition-all disabled:opacity-60"
                 >
-                  Tetapkan Tuan Rumah
+                  {savingManual ? 'Menyimpan...' : 'Tetapkan Tuan Rumah'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Modal Bulan Libur */}
+      {modalLibur && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs animate-in fade-in duration-150">
+          <div className="bg-white rounded-3xl max-w-md w-full p-6 shadow-2xl border border-slate-100 animate-in zoom-in-95 duration-150">
+            <div className="flex items-center justify-between pb-4 border-b border-slate-100">
+              <h3 className="font-bold text-base text-slate-900">Atur Bulan Libur</h3>
+              <button
+                onClick={() => setModalLibur(false)}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleLiburSubmit} className="space-y-4 pt-4">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 tracking-tight mb-1.5">
+                  Bulan Libur <span className="text-rose-500">*</span>
+                </label>
+                <select
+                  value={liburPeriode}
+                  onChange={(e) => setLiburPeriode(e.target.value)}
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold text-slate-700 focus:bg-white focus:outline-none focus:border-blue-600 cursor-pointer"
+                >
+                  {liburOptions.map(p => (
+                    <option key={p} value={p}>{p}</option>
+                  ))}
+                </select>
+                <div className="flex items-center gap-1.5 text-xs text-slate-500 mt-1.5 font-medium">
+                  <Info className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <span>Hanya bulan yang belum punya tuan rumah.</span>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 tracking-tight mb-1.5">
+                  Keterangan
+                </label>
+                <input
+                  type="text"
+                  value={liburKeterangan}
+                  onChange={(e) => setLiburKeterangan(e.target.value)}
+                  placeholder="Contoh: Hari Raya Idul Fitri"
+                  maxLength={80}
+                  className="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-500/20 focus:border-blue-600 transition-all"
+                />
+              </div>
+
+              <div className="p-3 bg-slate-50 rounded-2xl border border-slate-200 text-xs text-slate-600 leading-relaxed font-medium flex items-start gap-2">
+                <span className="text-sm">📅</span>
+                <span>
+                  Bulan libur tidak bisa diisi tuan rumah. Jika bulan depan libur, kocok & request otomatis untuk bulan acara berikutnya.
+                </span>
+              </div>
+
+              <div className="pt-2 flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => setModalLibur(false)}
+                  className="w-1/2 py-2.5 rounded-xl border border-slate-200 text-xs font-bold text-slate-600 hover:bg-slate-50 cursor-pointer transition-colors"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingLibur}
+                  className="w-1/2 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold shadow-md cursor-pointer transition-all disabled:opacity-60"
+                >
+                  {savingLibur ? 'Menyimpan...' : 'Tetapkan Libur'}
                 </button>
               </div>
             </form>
