@@ -10,6 +10,7 @@ import {
   X
 } from 'lucide-react';
 import Swal from 'sweetalert2';
+import { toast } from '../components/toast/toastStore';
 
 export default function UserManagement({ userList, onSave, onDelete, loading }) {
   const [modalOpen, setModalOpen] = useState(false);
@@ -43,12 +44,12 @@ export default function UserManagement({ userList, onSave, onDelete, loading }) 
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!username.trim() || !fullname.trim()) {
-      Swal.fire({ icon: 'warning', title: 'Lengkapi Data' });
+      toast.warning('Lengkapi Data');
       return;
     }
 
     if (!isEdit && !password.trim()) {
-      Swal.fire({ icon: 'warning', title: 'Password Wajib Diisi' });
+      toast.warning('Password Wajib Diisi');
       return;
     }
 
@@ -64,23 +65,18 @@ export default function UserManagement({ userList, onSave, onDelete, loading }) 
 
       if (res.success) {
         setModalOpen(false);
-        Swal.fire({
-          icon: 'success',
-          title: isEdit ? 'User Diperbarui' : 'User Berhasil Ditambahkan',
-          timer: 1200,
-          showConfirmButton: false
-        });
+        toast.success(isEdit ? 'User Diperbarui' : 'User Berhasil Ditambahkan');
       } else {
-        Swal.fire({ icon: 'error', title: 'Gagal', text: res.message || 'Gagal menyimpan akun.' });
+        toast.error('Gagal', res.message || 'Gagal menyimpan akun.');
       }
     } catch (err) {
-      Swal.fire({ icon: 'error', title: 'Error', text: err.message });
+      toast.error('Error', err.message);
     }
   };
 
   const handleDelete = (item) => {
     if (item.username === 'admin') {
-      Swal.fire({ icon: 'error', title: 'Akses Ditolak', text: 'Akun Super Admin utama tidak boleh dihapus!' });
+      toast.error('Akses Ditolak', 'Akun Super Admin utama tidak boleh dihapus!');
       return;
     }
 
@@ -96,7 +92,7 @@ export default function UserManagement({ userList, onSave, onDelete, loading }) 
     }).then(res => {
       if (res.isConfirmed) {
         onDelete(item.username);
-        Swal.fire({ icon: 'success', title: 'User Dihapus', timer: 1200, showConfirmButton: false });
+        toast.success('User Dihapus');
       }
     });
   };

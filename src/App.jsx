@@ -15,6 +15,7 @@ import UserManagement from './pages/User';
 import DownloadPage from './pages/Download';
 import { api, SEED_KARYAWAN, SEED_USERS, SEED_SETTINGS, calculateLocalDashboardStats } from './services/api';
 import Swal from 'sweetalert2';
+import { toast } from './components/toast/toastStore';
 
 export default function App() {
   // Auth state
@@ -278,15 +279,7 @@ export default function App() {
     sessionStorage.setItem('anjangsana_session', JSON.stringify(guestUser));
     setActivePage('dashboard');
 
-    Swal.fire({
-      icon: 'info',
-      title: 'Mode Pantau Tamu',
-      text: 'Anda masuk dalam mode pantau (hanya melihat Dashboard).',
-      toast: true,
-      position: 'top-end',
-      timer: 2000,
-      showConfirmButton: false
-    });
+    toast.info('Mode Pantau Tamu', 'Anda masuk dalam mode pantau (hanya melihat Dashboard).');
   };
 
   // Calculate unpaid members for badge
@@ -328,7 +321,7 @@ export default function App() {
       pendingWritesRef.current -= 1;
     }
     if (res && res.success === false && !res.authError) {
-      Swal.fire({ icon: 'error', title: `Gagal ${label}`, text: res.message || 'Perubahan tidak tersimpan di server.' });
+      toast.error(`Gagal ${label}`, res.message || 'Perubahan tidak tersimpan di server.');
     }
     setTimeout(syncServerData, 500);
     return res;
@@ -438,7 +431,7 @@ export default function App() {
       pendingWritesRef.current -= 1;
     }
     if (res && res.success === false && !res.authError) {
-      Swal.fire({ icon: 'error', title: 'Gagal Menghapus Iuran', text: res.message || 'Transaksi tidak terhapus di server.' });
+      toast.error('Gagal Menghapus Iuran', res.message || 'Transaksi tidak terhapus di server.');
     }
     setTimeout(syncServerData, 500);
     return res || { success: true };
@@ -546,7 +539,7 @@ export default function App() {
     const updated = await api.getUsers();
     if (updated?.data) setUserList(updated.data);
     if (res && res.success === false) {
-      Swal.fire({ icon: 'error', title: 'Gagal Menghapus User', text: res.message || 'User tidak terhapus.' });
+      toast.error('Gagal Menghapus User', res.message || 'User tidak terhapus.');
     }
     return res;
   };

@@ -117,3 +117,14 @@
   transform: translateY(0) scale(0.97);
 }
 
+
+/* Toast: bilah sisa waktu. Akhir animasi menutup toast (lihat Toaster.jsx). */
+@keyframes toast-timer {
+  from { transform: scaleX(1); }
+  to { transform: scaleX(0); }
+}
+.toast-timer {
+  animation-name: toast-timer;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
+}

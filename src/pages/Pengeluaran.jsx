@@ -12,6 +12,7 @@ import {
   TrendingDown
 } from 'lucide-react';
 import Swal from 'sweetalert2';
+import { toast } from '../components/toast/toastStore';
 
 // Tanggal lokal (WIB) format yyyy-MM-dd. toISOString() memakai UTC sehingga jam 00:00-06:59 WIB tercatat hari/bulan sebelumnya.
 const localDateStr = (d = new Date()) =>
@@ -41,7 +42,7 @@ export default function Pengeluaran({ pengeluaranList, onSave, onDelete, loading
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!keterangan.trim() || !nominal) {
-      Swal.fire({ icon: 'warning', title: 'Lengkapi Data', text: 'Keterangan dan nominal wajib diisi!' });
+      toast.warning('Lengkapi Data', 'Keterangan dan nominal wajib diisi!');
       return;
     }
 
@@ -57,14 +58,9 @@ export default function Pengeluaran({ pengeluaranList, onSave, onDelete, loading
 
       setKeterangan('');
       setNominal('');
-      Swal.fire({
-        icon: 'success',
-        title: 'Pengeluaran Dicatat',
-        timer: 1200,
-        showConfirmButton: false
-      });
+      toast.success('Pengeluaran Dicatat');
     } catch (err) {
-      Swal.fire({ icon: 'error', title: 'Gagal Menyimpan', text: err.message });
+      toast.error('Gagal Menyimpan', err.message);
     }
   };
 
@@ -81,7 +77,7 @@ export default function Pengeluaran({ pengeluaranList, onSave, onDelete, loading
     }).then(res => {
       if (res.isConfirmed) {
         onDelete(item.id);
-        Swal.fire({ icon: 'success', title: 'Pengeluaran Dihapus', timer: 1200, showConfirmButton: false });
+        toast.success('Pengeluaran Dihapus');
       }
     });
   };

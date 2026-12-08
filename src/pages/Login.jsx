@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Wallet, Eye, EyeOff, Lock, User, ArrowRight, ShieldCheck } from 'lucide-react';
-import Swal from 'sweetalert2';
+import { toast } from '../components/toast/toastStore';
 
 export default function Login({ onLoginSuccess, onLoginGuest, onNavigate }) {
   const [username, setUsername] = useState('');
@@ -25,12 +25,7 @@ export default function Login({ onLoginSuccess, onLoginGuest, onNavigate }) {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!username.trim() || !password.trim()) {
-      Swal.fire({
-        icon: 'warning',
-        title: 'Input Tidak Lengkap',
-        text: 'Silakan isi username dan password!',
-        confirmButtonColor: '#2563eb'
-      });
+      toast.warning('Input Tidak Lengkap', 'Silakan isi username dan password!');
       return;
     }
 
@@ -45,30 +40,12 @@ export default function Login({ onLoginSuccess, onLoginGuest, onNavigate }) {
           localStorage.removeItem('anjangsana_creds');
         }
 
-        Swal.fire({
-          icon: 'success',
-          title: 'Berhasil Masuk',
-          text: `Selamat datang, ${res.user.fullname || res.user.username}!`,
-          toast: true,
-          position: 'top-end',
-          timer: 2000,
-          showConfirmButton: false
-        });
+        toast.success('Berhasil Masuk', `Selamat datang, ${res.user.fullname || res.user.username}!`);
       } else {
-        Swal.fire({
-          icon: 'error',
-          title: 'Gagal Masuk',
-          text: res.message || 'Username atau password salah!',
-          confirmButtonColor: '#2563eb'
-        });
+        toast.error('Gagal Masuk', res.message || 'Username atau password salah!');
       }
     } catch (err) {
-      Swal.fire({
-        icon: 'error',
-        title: 'Terjadi Kesalahan',
-        text: err.message || 'Gagal menghubungi server.',
-        confirmButtonColor: '#2563eb'
-      });
+      toast.error('Terjadi Kesalahan', err.message || 'Gagal menghubungi server.');
     } finally {
       setLoading(false);
     }

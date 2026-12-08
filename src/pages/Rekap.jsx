@@ -13,7 +13,7 @@ import {
   X
 } from 'lucide-react';
 import * as XLSX from 'xlsx';
-import Swal from 'sweetalert2';
+import { toast } from '../components/toast/toastStore';
 
 export default function Rekap({ iuranList, karyawanList, waTemplate, loading }) {
   const [filterBulan, setFilterBulan] = useState(() => {
@@ -126,13 +126,7 @@ export default function Rekap({ iuranList, karyawanList, waTemplate, loading }) 
     XLSX.utils.book_append_sheet(wb, ws, 'Rekap_Iuran');
     XLSX.writeFile(wb, `Rekap_Iuran_${periodLabel.replace(/\s+/g, '_')}.xlsx`);
 
-    Swal.fire({
-      icon: 'success',
-      title: 'File Excel Diunduh',
-      text: `Rekap_${periodLabel}.xlsx berhasil disimpan.`,
-      timer: 1500,
-      showConfirmButton: false
-    });
+    toast.success('File Excel Diunduh', `Rekap_${periodLabel}.xlsx berhasil disimpan.`);
   };
 
   // Generate WA Blast text

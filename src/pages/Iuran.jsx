@@ -17,6 +17,7 @@ import {
   Lock
 } from 'lucide-react';
 import Swal from 'sweetalert2';
+import { toast } from '../components/toast/toastStore';
 
 // Tanggal lokal (WIB) format yyyy-MM-dd. toISOString() memakai UTC sehingga jam 00:00-06:59 WIB tercatat hari/bulan sebelumnya.
 const localDateStr = (d = new Date()) =>
@@ -246,7 +247,7 @@ export default function Iuran({ iuranList, karyawanList, currentUser, onSave, on
     if (isSubmitting) return;
 
     if (!selectedKaryawan && !searchKaryawan.trim()) {
-      Swal.fire({ icon: 'warning', title: 'Pilih Karyawan', text: 'Silakan cari dan pilih anggota karyawan!' });
+      toast.warning('Pilih Karyawan', 'Silakan cari dan pilih anggota karyawan!');
       return;
     }
 
@@ -260,23 +261,15 @@ export default function Iuran({ iuranList, karyawanList, currentUser, onSave, on
     // (tidak terhitung lunas di Dashboard/Rekap & lolos sebagai data yatim)
     if (!targetKaryawan) {
       const paidMatch = (karyawanList || []).find(k => normalize(k.nama) === normalize(searchKaryawan));
-      Swal.fire({
-        icon: 'warning',
-        title: paidMatch ? 'Sudah Membayar' : 'Karyawan Tidak Ditemukan',
-        text: paidMatch
+      toast.warning(paidMatch ? 'Sudah Membayar' : 'Karyawan Tidak Ditemukan', paidMatch
           ? `${paidMatch.nama} sudah tercatat membayar iuran pada periode ${periode}!`
-          : 'Pilih nama dari daftar karyawan. Jika belum ada, minta Superadmin menambahkannya di menu Karyawan.'
-      });
+          : 'Pilih nama dari daftar karyawan. Jika belum ada, minta Superadmin menambahkannya di menu Karyawan.');
       return;
     }
 
     if (!isEdit) {
       if (targetKaryawan && isKaryawanPaid(targetKaryawan)) {
-        Swal.fire({
-          icon: 'warning',
-          title: 'Sudah Membayar',
-          text: `${targetKaryawan.nama} sudah tercatat membayar iuran pada periode ${periode}!`
-        });
+        toast.warning('Sudah Membayar', `${targetKaryawan.nama} sudah tercatat membayar iuran pada periode ${periode}!`);
         return;
       }
 
@@ -284,11 +277,7 @@ export default function Iuran({ iuranList, karyawanList, currentUser, onSave, on
         normalize(k.nama) === normalize(searchKaryawan) && isKaryawanPaid(k)
       );
       if (alreadyPaid) {
-        Swal.fire({
-          icon: 'warning',
-          title: 'Sudah Membayar',
-          text: `${alreadyPaid.nama} sudah tercatat membayar iuran pada periode ${periode}!`
-        });
+        toast.warning('Sudah Membayar', `${alreadyPaid.nama} sudah tercatat membayar iuran pada periode ${periode}!`);
         return;
       }
     }
@@ -319,18 +308,9 @@ export default function Iuran({ iuranList, karyawanList, currentUser, onSave, on
     try {
       await onSave(payload);
       resetForm();
-      Swal.fire({
-        icon: 'success',
-        title: isEdit ? 'Pembayaran Diperbarui' : 'Pembayaran Berhasil Disimpan',
-        timer: 1500,
-        showConfirmButton: false
-      });
+      toast.success(isEdit ? 'Pembayaran Diperbarui' : 'Pembayaran Berhasil Disimpan');
     } catch (err) {
-      Swal.fire({
-        icon: 'error',
-        title: 'Gagal Menyimpan',
-        text: err.message || 'Terjadi kendala saat menyimpan transaksi.'
-      });
+      toast.error('Gagal Menyimpan', err.message || 'Terjadi kendala saat menyimpan transaksi.');
     } finally {
       setIsSubmitting(false);
     }
@@ -371,7 +351,7 @@ export default function Iuran({ iuranList, karyawanList, currentUser, onSave, on
     }).then(res => {
       if (res.isConfirmed) {
         onDelete(item.id);
-        Swal.fire({ icon: 'success', title: 'Transaksi Dihapus', timer: 1200, showConfirmButton: false });
+        toast.success('Transaksi Dihapus');
       }
     });
   };

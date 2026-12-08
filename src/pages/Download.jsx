@@ -19,6 +19,7 @@ import {
   Award
 } from 'lucide-react';
 import Swal from 'sweetalert2';
+import { toast } from '../components/toast/toastStore';
 
 export default function DownloadPage({ onNavigate, currentUser }) {
   const [deferredPrompt, setDeferredPrompt] = useState(null);
@@ -66,12 +67,7 @@ export default function DownloadPage({ onNavigate, currentUser }) {
       deferredPrompt.prompt();
       const { outcome } = await deferredPrompt.userChoice;
       if (outcome === 'accepted') {
-        Swal.fire({
-          icon: 'success',
-          title: 'Aplikasi Terpasang!',
-          text: 'SI-ANJANGSANA berhasil ditambahkan ke layar utama HP Anda.',
-          confirmButtonColor: '#2563eb'
-        });
+        toast.success('Aplikasi Terpasang!', 'SI-ANJANGSANA berhasil ditambahkan ke layar utama HP Anda.');
         setDeferredPrompt(null);
       }
     } else if (platform === 'ios') {
@@ -110,15 +106,7 @@ export default function DownloadPage({ onNavigate, currentUser }) {
     navigator.clipboard.writeText(url);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
-    Swal.fire({
-      icon: 'success',
-      title: 'Tautan Disalin!',
-      text: 'Link halaman download aplikasi berhasil disalin.',
-      toast: true,
-      position: 'top-end',
-      timer: 2000,
-      showConfirmButton: false
-    });
+    toast.success('Tautan Disalin!', 'Link halaman download aplikasi berhasil disalin.');
   };
 
   const shareToWA = () => {

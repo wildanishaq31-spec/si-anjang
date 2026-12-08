@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import confetti from 'canvas-confetti';
 import Swal from 'sweetalert2';
+import { toast } from '../components/toast/toastStore';
 
 // Tanggal lokal (WIB) format yyyy-MM-dd. toISOString() memakai UTC sehingga jam 00:00-06:59 WIB tercatat hari/bulan sebelumnya.
 const escapeHtml = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -117,7 +118,7 @@ export default function Undian({ undianList, karyawanList, onSave, onDelete, loa
     setManualKaryawanId('');
     setShowDropdown(false);
     if (tuanRumahAcara) {
-      Swal.fire({ icon: 'info', title: 'Periode Sudah Terisi', text: `Anjangsana ${periodeAcara} sudah punya tuan rumah: ${tuanRumahAcara.nama_pemenang}. Hapus dulu jika ingin mengganti.` });
+      toast.info('Periode Sudah Terisi', `Anjangsana ${periodeAcara} sudah punya tuan rumah: ${tuanRumahAcara.nama_pemenang}. Hapus dulu jika ingin mengganti.`);
       return;
     }
     setModalManual(true);
@@ -134,27 +135,17 @@ export default function Undian({ undianList, karyawanList, onSave, onDelete, loa
   const startKocok = (extraExcludeIds = []) => {
     if (isRolling) return;
     if (!drawPeriode) {
-      Swal.fire({ icon: 'info', title: 'Periode Sudah Terisi', text: `Anjangsana ${periodeAcara} sudah punya tuan rumah: ${tuanRumahAcara?.nama_pemenang || '-'}. Kocok berikutnya bisa dilakukan bulan depan.` });
+      toast.info('Periode Sudah Terisi', `Anjangsana ${periodeAcara} sudah punya tuan rumah: ${tuanRumahAcara?.nama_pemenang || '-'}. Kocok berikutnya bisa dilakukan bulan depan.`);
       return;
     }
     if (eligibleCandidates.length === 0) {
-      Swal.fire({
-        icon: 'info',
-        title: 'Siklus Telah Selesai',
-        text: 'Semua anggota telah mendapatkan giliran tuan rumah! Silakan Reset Status di menu Data Karyawan untuk mengulang siklus.',
-        confirmButtonColor: '#2563eb'
-      });
+      toast.info('Siklus Telah Selesai', 'Semua anggota telah mendapatkan giliran tuan rumah! Silakan Reset Status di menu Data Karyawan untuk mengulang siklus.');
       return;
     }
     const exclude = new Set(extraExcludeIds.map(String));
     const pool = drawCandidates.filter(k => !exclude.has(String(k.id)));
     if (pool.length === 0) {
-      Swal.fire({
-        icon: 'info',
-        title: 'Tidak Ada Kandidat Tersisa',
-        text: `Semua anggota yang belum giliran sudah menyatakan tidak bersedia untuk periode ${drawPeriode}. Gunakan "Request Tuan Rumah" atau hapus salah satu catatan Tidak Bersedia.`,
-        confirmButtonColor: '#2563eb'
-      });
+      toast.info('Tidak Ada Kandidat Tersisa', `Semua anggota yang belum giliran sudah menyatakan tidak bersedia untuk periode ${drawPeriode}. Gunakan "Request Tuan Rumah" atau hapus salah satu catatan Tidak Bersedia.`);
       return;
     }
 
@@ -209,20 +200,14 @@ export default function Undian({ undianList, karyawanList, onSave, onDelete, loa
         metode: 'Kocok'
       });
     } catch (err) {
-      Swal.fire({ icon: 'error', title: 'Gagal Menyimpan', text: err.message || 'Hasil undian tidak tersimpan.' });
+      toast.error('Gagal Menyimpan', err.message || 'Hasil undian tidak tersimpan.');
       setDisplayName('? ? ? ? ?');
       return;
     }
 
     if (bersedia) {
       confetti({ particleCount: 120, spread: 80, origin: { y: 0.6 } });
-      Swal.fire({
-        icon: 'success',
-        title: 'Tuan Rumah Berhasil Ditetapkan',
-        text: `${winner.nama} bersedia menjadi tuan rumah periode ${periodeKocok}.`,
-        timer: 2000,
-        showConfirmButton: false
-      });
+      toast.success('Tuan Rumah Berhasil Ditetapkan', `${winner.nama} bersedia menjadi tuan rumah periode ${periodeKocok}.`);
       return;
     }
 
@@ -246,11 +231,11 @@ export default function Undian({ undianList, karyawanList, onSave, onDelete, loa
     const candidate = eligibleCandidates.find(k => String(k.id) === String(manualKaryawanId)) ||
       eligibleCandidates.find(k => normP(k.nama) === normP(searchKaryawan));
     if (!candidate) {
-      Swal.fire({ icon: 'warning', title: 'Pilih Anggota', text: 'Pilih nama dari daftar. Hanya karyawan berstatus "Belum" yang bisa request tuan rumah.' });
+      toast.warning('Pilih Anggota', 'Pilih nama dari daftar. Hanya karyawan berstatus "Belum" yang bisa request tuan rumah.');
       return;
     }
     if (tuanRumahAcara) {
-      Swal.fire({ icon: 'info', title: 'Periode Sudah Terisi', text: `Anjangsana ${periodeAcara} sudah punya tuan rumah: ${tuanRumahAcara.nama_pemenang}.` });
+      toast.info('Periode Sudah Terisi', `Anjangsana ${periodeAcara} sudah punya tuan rumah: ${tuanRumahAcara.nama_pemenang}.`);
       return;
     }
 
@@ -272,15 +257,9 @@ export default function Undian({ undianList, karyawanList, onSave, onDelete, loa
       setSearchKaryawan('');
       setSelectedCandidate(null);
 
-      Swal.fire({
-        icon: 'success',
-        title: 'Request Tuan Rumah Tercatat',
-        text: `${candidate.nama} tercatat sebagai tuan rumah (request) periode ${manualPeriode}.`,
-        timer: 1800,
-        showConfirmButton: false
-      });
+      toast.success('Request Tuan Rumah Tercatat', `${candidate.nama} tercatat sebagai tuan rumah (request) periode ${manualPeriode}.`);
     } catch (err) {
-      Swal.fire({ icon: 'error', title: 'Gagal Menyimpan', text: err.message });
+      toast.error('Gagal Menyimpan', err.message);
     } finally {
       setSavingManual(false);
     }
@@ -288,7 +267,7 @@ export default function Undian({ undianList, karyawanList, onSave, onDelete, loa
 
   const openLiburModal = () => {
     if (liburOptions.length === 0) {
-      Swal.fire({ icon: 'info', title: 'Tidak Ada Bulan Kosong', text: '12 bulan ke depan sudah terisi tuan rumah atau libur.' });
+      toast.info('Tidak Ada Bulan Kosong', '12 bulan ke depan sudah terisi tuan rumah atau libur.');
       return;
     }
     setLiburPeriode(liburOptions[0]);
@@ -314,15 +293,9 @@ export default function Undian({ undianList, karyawanList, onSave, onDelete, loa
         metode: 'Libur'
       });
       setModalLibur(false);
-      Swal.fire({
-        icon: 'success',
-        title: 'Bulan Libur Ditetapkan',
-        text: `${liburPeriode} ditetapkan libur (${ket}). Kocok & request otomatis melompat ke bulan berikutnya.`,
-        timer: 2200,
-        showConfirmButton: false
-      });
+      toast.success('Bulan Libur Ditetapkan', `${liburPeriode} ditetapkan libur (${ket}). Kocok & request otomatis melompat ke bulan berikutnya.`);
     } catch (err) {
-      Swal.fire({ icon: 'error', title: 'Gagal Menyimpan', text: err.message });
+      toast.error('Gagal Menyimpan', err.message);
     } finally {
       setSavingLibur(false);
     }
@@ -347,7 +320,7 @@ export default function Undian({ undianList, karyawanList, onSave, onDelete, loa
     }).then(res => {
       if (res.isConfirmed) {
         onDelete(item.id);
-        Swal.fire({ icon: 'success', title: 'Dihapus', timer: 1300, showConfirmButton: false });
+        toast.success('Dihapus');
       }
     });
   };

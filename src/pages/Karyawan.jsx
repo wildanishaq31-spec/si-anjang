@@ -14,6 +14,7 @@ import {
   ChevronRight
 } from 'lucide-react';
 import Swal from 'sweetalert2';
+import { toast } from '../components/toast/toastStore';
 
 export default function Karyawan({ karyawanList, onSave, onDelete, onResetAllStatus, loading }) {
   const [search, setSearch] = useState('');
@@ -72,7 +73,7 @@ export default function Karyawan({ karyawanList, onSave, onDelete, onResetAllSta
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!nama.trim()) {
-      Swal.fire({ icon: 'warning', title: 'Nama Wajib Diisi' });
+      toast.warning('Nama Wajib Diisi');
       return;
     }
 
@@ -81,7 +82,7 @@ export default function Karyawan({ karyawanList, onSave, onDelete, onResetAllSta
     const norm = (v) => String(v || '').trim().toLowerCase().replace(/\s+/g, ' ');
     const kembar = (karyawanList || []).find(k => norm(k.nama) === norm(nama) && String(k.id) !== String(editId));
     if (kembar) {
-      Swal.fire({ icon: 'warning', title: 'Nama Sudah Ada', text: `"${kembar.nama}" sudah terdaftar. Bedakan namanya (misal tambah gelar/inisial).` });
+      toast.warning('Nama Sudah Ada', `"${kembar.nama}" sudah terdaftar. Bedakan namanya (misal tambah gelar/inisial).`);
       return;
     }
 
@@ -95,14 +96,9 @@ export default function Karyawan({ karyawanList, onSave, onDelete, onResetAllSta
         status
       });
       setModalOpen(false);
-      Swal.fire({
-        icon: 'success',
-        title: isEdit ? 'Data Karyawan Diperbarui' : 'Karyawan Berhasil Ditambahkan',
-        timer: 1200,
-        showConfirmButton: false
-      });
+      toast.success(isEdit ? 'Data Karyawan Diperbarui' : 'Karyawan Berhasil Ditambahkan');
     } catch (err) {
-      Swal.fire({ icon: 'error', title: 'Gagal Menyimpan', text: err.message });
+      toast.error('Gagal Menyimpan', err.message);
     }
   };
 
@@ -119,7 +115,7 @@ export default function Karyawan({ karyawanList, onSave, onDelete, onResetAllSta
     }).then((res) => {
       if (res.isConfirmed) {
         onDelete(item.id);
-        Swal.fire({ icon: 'success', title: 'Data Terhapus', timer: 1200, showConfirmButton: false });
+        toast.success('Data Terhapus');
       }
     });
   };
@@ -137,7 +133,7 @@ export default function Karyawan({ karyawanList, onSave, onDelete, onResetAllSta
     }).then((res) => {
       if (res.isConfirmed) {
         onResetAllStatus();
-        Swal.fire({ icon: 'success', title: 'Status Telah Direset', timer: 1500, showConfirmButton: false });
+        toast.success('Status Telah Direset');
       }
     });
   };

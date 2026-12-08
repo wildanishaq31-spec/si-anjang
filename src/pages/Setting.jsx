@@ -10,7 +10,7 @@ import {
   ShieldCheck,
   RefreshCw
 } from 'lucide-react';
-import Swal from 'sweetalert2';
+import { toast } from '../components/toast/toastStore';
 
 export default function Setting({ settings, onSaveInfo, onSaveWA, apiService, loading }) {
   const [infoText, setInfoText] = useState(settings?.info_dashboard || '');
@@ -44,15 +44,9 @@ export default function Setting({ settings, onSaveInfo, onSaveWA, apiService, lo
         throw new Error(res.message || 'Gagal menyimpan ke Google Spreadsheet');
       }
       setIsInfoDirty(false);
-      Swal.fire({
-        icon: 'success',
-        title: 'Tersimpan di Spreadsheet! ✅',
-        text: 'Pengumuman dashboard berhasil diperbarui ke Google Sheets.',
-        timer: 1500,
-        showConfirmButton: false
-      });
+      toast.success('Tersimpan di Spreadsheet! ✅', 'Pengumuman dashboard berhasil diperbarui ke Google Sheets.');
     } catch (err) {
-      Swal.fire({ icon: 'error', title: 'Gagal Menyimpan', text: err.message });
+      toast.error('Gagal Menyimpan', err.message);
     } finally {
       setSavingInfo(false);
     }
@@ -66,15 +60,9 @@ export default function Setting({ settings, onSaveInfo, onSaveWA, apiService, lo
         throw new Error(res.message || 'Gagal menyimpan ke Google Spreadsheet');
       }
       setIsWaDirty(false);
-      Swal.fire({
-        icon: 'success',
-        title: 'Tersimpan di Spreadsheet! ✅',
-        text: 'Template pesan WhatsApp berhasil diperbarui ke Google Sheets.',
-        timer: 1500,
-        showConfirmButton: false
-      });
+      toast.success('Tersimpan di Spreadsheet! ✅', 'Template pesan WhatsApp berhasil diperbarui ke Google Sheets.');
     } catch (err) {
-      Swal.fire({ icon: 'error', title: 'Gagal Menyimpan', text: err.message });
+      toast.error('Gagal Menyimpan', err.message);
     } finally {
       setSavingWa(false);
     }
@@ -83,21 +71,15 @@ export default function Setting({ settings, onSaveInfo, onSaveWA, apiService, lo
   const handleSaveGasUrl = () => {
     if (apiService) {
       apiService.setGasUrl(gasUrl.trim());
-      Swal.fire({
-        icon: 'success',
-        title: 'URL GAS Diperbarui',
-        text: gasUrl.trim()
+      toast.success('URL GAS Diperbarui', gasUrl.trim()
           ? 'Aplikasi kini terhubung ke backend Google Apps Script live.'
-          : 'URL dikosongkan. Aplikasi menggunakan mode penyimpanan lokal.',
-        timer: 1800,
-        showConfirmButton: false
-      });
+          : 'URL dikosongkan. Aplikasi menggunakan mode penyimpanan lokal.');
     }
   };
 
   const handleTestConnection = async () => {
     if (!gasUrl.trim()) {
-      Swal.fire({ icon: 'warning', title: 'URL Kosong', text: 'Silakan isi URL Web App Google Apps Script terlebih dahulu!' });
+      toast.warning('URL Kosong', 'Silakan isi URL Web App Google Apps Script terlebih dahulu!');
       return;
     }
 
@@ -109,27 +91,12 @@ export default function Setting({ settings, onSaveInfo, onSaveWA, apiService, lo
       const json = await resp.json();
 
       if (json && json.success) {
-        Swal.fire({
-          icon: 'success',
-          title: 'Koneksi Berhasil! ✅',
-          text: 'Backend Apps Script dan Google Spreadsheet terhubung dengan sempurna.',
-          confirmButtonColor: '#2563eb'
-        });
+        toast.success('Koneksi Berhasil! ✅', 'Backend Apps Script dan Google Spreadsheet terhubung dengan sempurna.');
       } else {
-        Swal.fire({
-          icon: 'warning',
-          title: 'Respons Tidak Sesuai',
-          text: json.message || 'Respons server tidak valid. Pastikan Web App di-deploy dengan akses Anyone.',
-          confirmButtonColor: '#2563eb'
-        });
+        toast.warning('Respons Tidak Sesuai', json.message || 'Respons server tidak valid. Pastikan Web App di-deploy dengan akses Anyone.');
       }
     } catch (err) {
-      Swal.fire({
-        icon: 'error',
-        title: 'Koneksi Gagal',
-        text: 'Pastikan URL Web App benar dan Deployment diset ke "Who has access: Anyone". Error: ' + err.message,
-        confirmButtonColor: '#2563eb'
-      });
+      toast.error('Koneksi Gagal', 'Pastikan URL Web App benar dan Deployment diset ke "Who has access: Anyone". Error: ' + err.message);
     } finally {
       setTestingGas(false);
     }
