@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import {
   Wallet,
   TrendingUp,
@@ -48,6 +48,12 @@ export default function Dashboard({ stats, loading, onNavigate, currentUser }) {
     (pageAktivitas - 1) * perPageAktivitas,
     pageAktivitas * perPageAktivitas
   );
+
+  // Halaman aktif melewati jumlah halaman setelah data berkurang -> daftar kosong
+  useEffect(() => {
+    if (pageBelumBayar > totalPageBelumBayar) setPageBelumBayar(totalPageBelumBayar);
+    if (pageAktivitas > totalPageAktivitas) setPageAktivitas(totalPageAktivitas);
+  }, [pageBelumBayar, totalPageBelumBayar, pageAktivitas, totalPageAktivitas]);
 
   return (
     <div className="space-y-6">

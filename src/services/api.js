@@ -352,7 +352,8 @@ export const api = {
   async syncAllData() {
     try {
       // 1. Try single batch endpoint if available
-      const batchRes = await fetchGAS('getAllData', {}, 'GET', 8000);
+      // 20 dtk: GAS yang baru "bangun" (cold start) sering > 8 dtk; timeout terlalu pendek memicu 7 request cadangan sekaligus
+      const batchRes = await fetchGAS('getAllData', {}, 'GET', 20000);
       if (batchRes && batchRes.success && batchRes.data) {
         const d = batchRes.data;
         const freshKar = d.karyawan || getLocal('karyawan', SEED_KARYAWAN);

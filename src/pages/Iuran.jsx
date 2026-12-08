@@ -224,6 +224,12 @@ export default function Iuran({ iuranList, karyawanList, currentUser, onSave, on
   };
 
   const resetForm = () => {
+    // Kembalikan periode & tanggal ke bulan ini: setelah edit transaksi bulan lain, periode lama
+    // tertinggal dan membuat karyawan yang lunas di bulan itu ikut tersembunyi dari daftar input
+    const d = new Date();
+    const bln = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+    setPeriode(`${bln[d.getMonth()]} ${d.getFullYear()}`);
+    setTanggal(localDateStr(d));
     setIsEdit(false);
     setEditId('');
     setEditPetugas('');
@@ -381,6 +387,10 @@ export default function Iuran({ iuranList, karyawanList, currentUser, onSave, on
   }, [iuranList, tableSearch]);
 
   const totalPages = Math.ceil(filtered.length / perPage) || 1;
+  // Halaman aktif melewati jumlah halaman (setelah hapus/sinkron) -> tabel kosong; kembalikan ke halaman terakhir
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
   const paginated = filtered.slice((page - 1) * perPage, page * perPage);
 
   return (

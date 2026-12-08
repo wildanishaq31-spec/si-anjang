@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import {
   Receipt,
   PlusCircle,
@@ -94,6 +94,10 @@ export default function Pengeluaran({ pengeluaranList, onSave, onDelete, loading
   }, [pengeluaranList, tableSearch]);
 
   const totalPages = Math.ceil(filtered.length / perPage) || 1;
+  // Halaman aktif melewati jumlah halaman (setelah hapus/sinkron) -> tabel kosong; kembalikan ke halaman terakhir
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
   const paginated = filtered.slice((page - 1) * perPage, page * perPage);
 
   return (
