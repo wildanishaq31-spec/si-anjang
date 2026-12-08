@@ -15,6 +15,18 @@ import {
   ChevronRight
 } from 'lucide-react';
 
+// "2026-12-08 · 14:32". Jam = waktu input (dari ID). Jika tanggal transaksi diisi mundur
+// (beda hari dengan waktu input), tampilkan kapan dicatat agar tidak menyesatkan.
+const pad2 = (n) => String(n).padStart(2, '0');
+function formatWaktu(act) {
+  if (!act.waktu) return act.tgl;
+  const d = new Date(act.waktu);
+  const jam = `${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+  const tglInput = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  if (!act.tgl || act.tgl === tglInput) return `${tglInput} · ${jam}`;
+  return `${act.tgl} · dicatat ${pad2(d.getDate())}/${pad2(d.getMonth() + 1)} ${jam}`;
+}
+
 export default function Dashboard({ stats, loading, onNavigate, currentUser }) {
   const [pageBelumBayar, setPageBelumBayar] = useState(1);
   const [pageAktivitas, setPageAktivitas] = useState(1);
@@ -308,7 +320,7 @@ export default function Dashboard({ stats, loading, onNavigate, currentUser }) {
                       </div>
                       <div>
                         <div className="text-sm font-semibold text-slate-800 line-clamp-1">{act.keterangan}</div>
-                        <div className="text-[11px] text-slate-400 font-medium">{act.tgl}</div>
+                        <div className="text-[11px] text-slate-400 font-medium">{formatWaktu(act)}</div>
                       </div>
                     </div>
 

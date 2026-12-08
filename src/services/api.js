@@ -161,10 +161,19 @@ export function calculateLocalDashboardStats(customData = {}) {
   const displayTotalPengeluaran = pengeluaranBulanIni;
   const displaySaldo = isSemuaLunasDanDisetor ? 0 : (totalIuranBulanIni - pengeluaranBulanIni);
 
+  // ID transaksi dibuat dari Date.now() saat input, jadi jam pencatatan bisa diambil dari ID.
+  // ID lama/format lain (bukan epoch ms yang wajar) -> null, jam tidak ditampilkan.
+  const waktuDariId = (id) => {
+    const ms = Number(id);
+    if (!/^\d{13}$/.test(String(id)) || ms < Date.UTC(2020, 0, 1) || ms > Date.now() + 86400000) return null;
+    return ms;
+  };
+
   const aktivitas = [];
   iuran.forEach(i => aktivitas.push({
     id: i.id,
     tgl: i.tanggal,
+    waktu: waktuDariId(i.id),
     keterangan: 'Pembayaran Iuran - ' + (i.nama_karyawan || 'Anggota'),
     nominal: Number(i.nominal || 0),
     status: 'Masuk'
@@ -172,11 +181,13 @@ export function calculateLocalDashboardStats(customData = {}) {
   pengeluaran.forEach(p => aktivitas.push({
     id: p.id,
     tgl: p.tanggal,
+    waktu: waktuDariId(p.id),
     keterangan: 'Biaya ' + p.keterangan,
     nominal: Number(p.nominal || 0),
     status: 'Keluar'
   }));
-  aktivitas.sort((a, b) => new Date(b.tgl || 0) - new Date(a.tgl || 0));
+  // Urut tanggal terbaru; tanggal sama -> jam input terbaru di atas
+  aktivitas.sort((a, b) => (new Date(b.tgl || 0) - new Date(a.tgl || 0)) || ((b.waktu || 0) - (a.waktu || 0)));
 
   return {
     belumBayarList,
