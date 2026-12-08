@@ -291,7 +291,8 @@ export default function App() {
 
   // Calculate unpaid members for badge
   const unpaidCount = useMemo(() => {
-    if (!karyawanList.length || !iuranList.length) return 0;
+    // iuranList kosong = semua belum bayar (dulu badge malah 0)
+    if (!karyawanList.length) return 0;
     const now = new Date();
     const curYear = String(now.getFullYear());
     const curMonth = String(now.getMonth() + 1).padStart(2, '0');
